@@ -1,0 +1,603 @@
+.pay-dash {
+	font-variant-numeric: tabular-nums;
+	container-type: inline-size;
+}
+.workspace .period-select {
+	display: flex;
+	align-items: center;
+	position: relative;
+	max-width: 100%;
+}
+.period-select svg {
+	position: absolute;
+	left: 12px;
+	color: var(--muted);
+	pointer-events: none;
+	width: 17px;
+}
+.workspace .period-select select {
+	font-size: var(--text-sm);
+	font-weight: 610;
+	min-height: 40px;
+	padding-left: 38px;
+	cursor: pointer;
+	border-color: var(--outline);
+	box-shadow: var(--shadow);
+}
+.workforce {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	border-block: 1px solid var(--outline);
+	margin: 0 0 22px;
+	padding-block: 18px;
+}
+.workspace .pay-metric {
+	color: inherit;
+	text-decoration: none;
+	padding-inline: var(--pad);
+	display: grid;
+	gap: 5px;
+	border-left: 1px solid var(--line);
+	align-content: start;
+}
+.pay-metric:first-child {
+	border: 0;
+	padding-left: 0;
+}
+.pay-metric span,
+.net span,
+.pay-metric small,
+.panel-top span,
+.quiet,
+.worklist small {
+	color: var(--muted);
+	font-size: var(--text-xs);
+	font-weight: 500;
+}
+.pay-metric span {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: #35443e;
+	font-weight: 590;
+	font-size: var(--text-sm);
+}
+.pay-metric svg {
+	width: 17px;
+	height: 17px;
+	color: var(--accent);
+}
+.pay-metric strong,
+.net strong {
+	font-size: var(--figure);
+	line-height: 1.28;
+	letter-spacing: -0.035em;
+	font-weight: 675;
+	overflow-wrap: anywhere;
+}
+.pay-metric:hover span {
+	text-decoration: underline;
+	color: var(--accent);
+}
+.pay-layout {
+	display: grid;
+	grid-template-columns: minmax(0, 1.85fr) minmax(18.5rem, 1fr);
+	gap: 20px;
+	align-items: start;
+}
+.pay-column {
+	min-width: 0;
+	display: grid;
+	gap: 20px;
+	grid-template-columns: minmax(0, 1fr);
+}
+.workspace .pay-panel {
+	margin: 0;
+	padding: var(--pad);
+	box-shadow: var(--shadow);
+	container-type: inline-size;
+}
+.panel-top,
+.pay-day,
+.pay-queue > a,
+.pay-queue > div:not(.panel-top),
+.pay-actions,
+.worklist a {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+.panel-top {
+	flex-wrap: wrap;
+}
+.workspace .pay-panel h2,
+.workspace .panel-top h2 {
+	font-size: var(--section);
+	margin: 0;
+	line-height: 1.4;
+	letter-spacing: -0.025em;
+	font-weight: 660;
+}
+.panel-top a,
+.pay-allocation {
+	font-size: var(--text-sm);
+	font-weight: 620;
+	text-decoration: none;
+}
+.panel-top a:hover,
+.pay-allocation:hover {
+	text-decoration: underline;
+}
+.panel-top a svg,
+.worklist svg,
+.pay-queue svg {
+	width: 16px;
+	height: 16px;
+	color: var(--muted);
+}
+.panel-top h2 span {
+	font-size: var(--body);
+}
+.pay-totals {
+	display: flex;
+	justify-content: space-between;
+	gap: 20px;
+	align-items: center;
+	flex-wrap: wrap;
+	padding: 22px 0;
+}
+.net {
+	display: grid;
+	gap: 4px;
+	min-width: 0;
+}
+.net span {
+	font-size: var(--text-sm);
+}
+.net strong {
+	color: var(--deep);
+	font-size: clamp(1.625rem, 4.7cqi, 2.125rem);
+}
+.workspace dl.pay-breakdown {
+	display: grid;
+	grid-template-columns: auto auto;
+	gap: 7px 26px;
+	margin: 0;
+	align-items: baseline;
+	flex: 1;
+	max-width: 54%;
+	border-left: 1px solid var(--line);
+	padding-left: var(--pad);
+}
+.pay-breakdown dd {
+	font-weight: 620;
+	text-align: right;
+}
+.pay-breakdown dt {
+	color: var(--muted);
+}
+.workflow {
+	border-top: 1px solid var(--line);
+	padding: 18px 0 22px;
+}
+.workflow p {
+	margin: 0 0 16px;
+	font-size: var(--text-sm);
+}
+.workflow p strong {
+	font-weight: 610;
+}
+.pay-stages {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.workspace .pay-stages li {
+	border: 0;
+	padding: 0;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 9px;
+	text-align: center;
+	font-size: 0.765625rem;
+	color: var(--muted);
+	line-height: 1.42;
+	font-weight: 540;
+}
+.pay-stages li:not(:last-child)::after {
+	content: "";
+	position: absolute;
+	top: 13px;
+	left: calc(50% + 19px);
+	width: calc(100% - 38px);
+	height: 1px;
+	background: var(--outline);
+	z-index: 1;
+}
+.pay-stages li[data-step="done"]::after {
+	background: #5f9c81;
+}
+.pay-stages li > span {
+	max-width: 14ch;
+}
+.pay-stages b {
+	display: grid;
+	place-items: center;
+	width: 27px;
+	height: 27px;
+	border-radius: 50%;
+	border: 1px solid var(--outline);
+	font-weight: 650;
+}
+.pay-stages b svg {
+	width: 16px;
+	stroke-width: 2.5;
+}
+.pay-stages [data-step="done"] b {
+	background: var(--active);
+	border-color: transparent;
+	color: var(--accent);
+}
+.workspace .pay-stages [data-step="current"] {
+	color: var(--forest);
+	font-weight: 720;
+}
+.pay-stages [data-step="current"] b {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: white;
+	box-shadow: 0 0 0 4px var(--active);
+}
+.pay-actions {
+	justify-content: start;
+	gap: 20px;
+	flex-wrap: wrap;
+}
+.workspace .pay-primary,
+.workspace .unit-highlight > a {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: white;
+	background: var(--accent);
+	border-radius: var(--control-radius);
+	min-height: 42px;
+	gap: 14px;
+	font-size: var(--body);
+	font-weight: 630;
+	padding: 9px 16px;
+	text-decoration: none;
+}
+.pay-primary svg,
+.unit-highlight a svg {
+	width: 17px;
+}
+.workspace .pay-primary:hover,
+.workspace .unit-highlight > a:hover {
+	background: var(--interactive-hover);
+}
+.pay-dash .worklist {
+	display: block;
+	margin: 12px 0 0;
+}
+.workspace .worklist li {
+	border: 0;
+	padding: 0;
+}
+.worklist a {
+	min-height: 52px;
+	text-decoration: none;
+	font-size: var(--text-sm);
+	padding: 10px 0;
+	border-top: 1px solid var(--line);
+	overflow-wrap: anywhere;
+}
+.worklist li:last-child a {
+	padding-bottom: 0;
+}
+.worklist strong {
+	font-weight: 630;
+}
+.worklist small {
+	display: block;
+	margin-top: 3px;
+}
+.worklist a:hover strong:first-child,
+.pay-queue a:hover {
+	text-decoration: underline;
+}
+.pay-history .worklist a {
+	display: grid;
+	color: var(--ink);
+	grid-template-columns: 1fr auto minmax(24%, auto) 18px;
+	gap: 16px;
+}
+.pay-history a > strong {
+	text-align: right;
+}
+.workspace .pay-filter {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: var(--text-xs);
+	color: var(--muted);
+}
+.workspace .pay-filter select {
+	font-size: var(--text-sm);
+	min-height: 36px;
+}
+.pay-day,
+.pay-queue > a,
+.pay-queue > div:not(.panel-top) {
+	padding: 12px 0;
+	border-bottom: 1px solid var(--line);
+	font-size: var(--text-sm);
+	flex-wrap: wrap;
+	text-decoration: none;
+}
+.pay-day strong,
+.pay-queue strong {
+	font-weight: 650;
+}
+.pay-queue .panel-top,
+.attendance .panel-top {
+	margin-bottom: 6px;
+}
+.pay-queue strong {
+	margin-left: auto;
+}
+.pay-queue > div:not(.panel-top) strong {
+	margin-right: 28px;
+}
+.pay-panel .pay-day:last-child,
+.pay-queue > a:last-child {
+	border: 0;
+	padding-bottom: 0;
+}
+.pay-day meter {
+	flex: 1;
+	accent-color: var(--accent);
+	min-width: 30px;
+}
+.pay-trend meter {
+	flex-basis: 100%;
+}
+.quiet {
+	margin: 14px 0 0;
+	font-size: var(--body);
+}
+@container (max-width: 58rem) {
+	.pay-layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.pay-column {
+		display: contents;
+	}
+	.pay-history {
+		order: 2;
+	}
+}
+@container (max-width: 42rem) {
+	.workforce {
+		grid-template-columns: 1fr 1fr;
+		row-gap: 18px;
+		padding: 16px 0;
+		margin-bottom: 16px;
+	}
+	.pay-metric:nth-child(3) {
+		border-left: 0;
+		padding-left: 0;
+	}
+	.workspace .pay-metric {
+		padding-right: 4px;
+	}
+	.pay-metric span {
+		font-size: 0.79rem;
+		gap: 5px;
+	}
+	.pay-metric small {
+		font-size: 0.75rem;
+	}
+	.pay-layout {
+		gap: 14px;
+	}
+}
+@container (max-width: 38rem) {
+	.workspace dl.pay-breakdown {
+		flex-basis: 100%;
+		border: 0;
+		padding: 0;
+		max-width: none;
+	}
+}
+@container (max-width: 32rem) {
+	.pay-totals {
+		padding: 16px 0;
+		gap: 14px;
+	}
+	.pay-stages {
+		grid-template-columns: 1fr;
+		gap: 7px;
+	}
+	.workspace .pay-stages li {
+		flex-direction: row;
+		font-size: var(--text-sm);
+		gap: 12px;
+	}
+	.pay-stages li > span {
+		max-width: none;
+	}
+	.pay-stages li:not(:last-child)::after {
+		width: 1px;
+		height: 7px;
+		top: 23px;
+		left: 11px;
+	}
+	.pay-stages b {
+		width: 23px;
+		height: 23px;
+		font-size: 0.75rem;
+	}
+	.pay-actions {
+		display: grid;
+		gap: 6px;
+		text-align: center;
+	}
+	.pay-allocation {
+		padding: 11px;
+	}
+	.pay-history .worklist a {
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 8px;
+	}
+	.pay-history a > strong {
+		text-align: left;
+	}
+	.pay-history a svg {
+		justify-self: end;
+	}
+	.workspace .pay-primary {
+		min-height: 46px;
+	}
+	.workspace .pay-filter {
+		display: block;
+		width: 100%;
+	}
+	.workspace .pay-filter select {
+		min-height: 44px;
+		margin-top: 4px;
+	}
+}
+@container (max-width: 24rem) {
+	.pay-metric svg {
+		display: none;
+	}
+	.pay-metric small {
+		font-size: 0.75rem;
+	}
+}
+@media (max-width: 35rem) {
+	#period-control {
+		width: 100%;
+	}
+	.workspace .period-select select {
+		font-size: 0.94rem;
+		min-height: 44px;
+	}
+}
+
+.workforce .pay-metric:first-child strong {
+	color: var(--accent);
+}
+.workforce .pay-metric[data-attention="true"] strong {
+	color: var(--warning);
+}
+.workforce .pay-metric:nth-child(n + 3):not([data-attention="true"]) strong {
+	color: var(--muted);
+	font-weight: 560;
+}
+.workspace .pay-stages[data-returned="true"] [data-step="current"] {
+	color: var(--error);
+}
+.pay-stages[data-returned="true"] [data-step="current"] b {
+	background: var(--error);
+	box-shadow: 0 0 0 4px #fceaea;
+	border-color: var(--error);
+}
+.funds .pay-column:first-child {
+	display: contents;
+}
+.funds .pay-history {
+	order: 2;
+	grid-column: 1 / -1;
+}
+.finance-register {
+	margin-top: 16px;
+	font-size: var(--text-sm);
+}
+.finance-register > a,
+.finance-head {
+	display: grid;
+	grid-template-columns: 1.35fr 1fr 1fr 1fr 1.15fr;
+	align-items: center;
+	gap: 18px;
+	padding: 13px 0;
+	text-align: right;
+	overflow-wrap: anywhere;
+}
+.finance-register > a {
+	border-top: 1px solid var(--line);
+	color: var(--ink);
+	text-decoration: none;
+}
+.finance-head {
+	font-size: var(--text-xs);
+	font-weight: 600;
+	color: var(--muted);
+}
+.finance-register :is(span, strong):nth-child(-n + 2) {
+	text-align: left;
+}
+.finance-register a strong {
+	font-weight: 630;
+}
+.finance-register a > span:last-child {
+	color: var(--accent);
+	font-weight: 630;
+}
+.finance-register a:hover > span:last-child {
+	text-decoration: underline;
+}
+.finance-register svg {
+	width: 16px;
+}
+.finance-register a > span > small {
+	position: absolute;
+	clip-path: inset(50%);
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+}
+@container (max-width: 52rem) {
+	.finance-head {
+		display: none;
+	}
+	.finance-register > a {
+		grid-template-columns: 1fr auto;
+		gap: 10px;
+	}
+	.finance-register a .state-pill {
+		justify-self: end;
+	}
+	.finance-register a > span:nth-child(n + 3) {
+		display: flex;
+		justify-content: space-between;
+		grid-column: 1 / -1;
+		gap: 16px;
+	}
+	.finance-register a > span > small {
+		position: static;
+		clip-path: none;
+		width: auto;
+		height: auto;
+		color: var(--muted);
+		font-size: var(--text-xs);
+	}
+}
+@container (max-width: 32rem) {
+	.pay-actions {
+		grid-template-columns: minmax(0, 1fr);
+		justify-content: stretch;
+	}
+	.pay-primary {
+		width: 100%;
+	}
+	.pay-queue .panel-top {
+		gap: 6px;
+	}
+}

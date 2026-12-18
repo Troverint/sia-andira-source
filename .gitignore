@@ -1,0 +1,11 @@
+node_modules/
+dist/
+data/
+*.sqlite*
+*.db*
+.env*
+.wrangler/
+.cache/
+*.log
+*.pem
+*.key

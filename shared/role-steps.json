@@ -1,0 +1,224 @@
+{
+  "admin": [
+    [
+      "Master data → Harga jual dan pembelian",
+      "Barang, tujuan harga, harga per satuan.",
+      "Cocokkan satuan dan simpan harga baru.",
+      "Pengadaan dan Sales memakai harga ini pada dokumen baru. Dokumen lama tetap memakai harga semula."
+    ],
+    [
+      "Anggaran · Periode · Kas dan bank",
+      "Unit, bulan, pagu dan rekening.",
+      "Cek periode terbuka, sisa pagu dan rekening aktif.",
+      "Petugas bisa memilih data yang sesuai unit."
+    ]
+  ],
+  "pengadaan": [
+    [
+      "Permintaan penawaran → Penawaran pemasok",
+      "Permintaan yang disetujui dan pemasok.",
+      "Minta harga, cocokkan harga otomatis dengan bukti penawaran pemasok.",
+      "Penawaran siap dipilih untuk pesanan."
+    ],
+    [
+      "Pesanan pembelian → Dokumen pengadaan",
+      "Penawaran, jumlah dan lokasi tujuan.",
+      "Periksa jumlah × harga, ajukan dan tunggu persetujuan Manajemen. Kirim pesanan.",
+      "Gudang bisa menerima sisa barang. Untuk buah sawit, QC mencatat timbang dahulu."
+    ]
+  ],
+  "gudang": [
+    [
+      "Permintaan pembelian",
+      "Barang, pusat biaya dan jumlah sesuai satuan.",
+      "Periksa total dan anggaran, lalu ajukan.",
+      "Manajemen memeriksa permintaan. Pengadaan melanjutkan setelah disetujui."
+    ],
+    [
+      "Penerimaan barang · Terima TBS internal",
+      "Pesanan terkirim dan bukti terima, atau tiket kebun sendiri.",
+      "Cocokkan jumlah dengan sisa pesanan dan hasil sortasi. Pilih satu jalur sesuai sumber.",
+      "Lot masuk ke stok. Akuntansi mencocokkan tagihan pemasok, Produksi memilih lot."
+    ],
+    [
+      "Pengiriman",
+      "Pesanan disetujui dan lot yang dirilis QC.",
+      "Cadangkan jumlah, cek uang muka, catat pengiriman lalu serah terima.",
+      "Finance bisa menagih jumlah yang diserahterimakan."
+    ],
+    [
+      "Penyerahan APD",
+      "Permintaan HSE dan lot tersedia.",
+      "Posting barang keluar satu kali.",
+      "Stok berkurang. HSE mengonfirmasi penyerahan."
+    ]
+  ],
+  "qc": [
+    [
+      "Timbang TBS",
+      "Bukti timbang, sumber buah, berat bruto, tara dan potongan dalam kg.",
+      "Cek berat diterima setelah potongan. Pisahkan buah mentah dari potongan lain.",
+      "Gudang memakai tiket untuk menerima stok."
+    ],
+    [
+      "Pemeriksaan mutu",
+      "Hasil olah di karantina dan bukti uji.",
+      "Tentukan jumlah yang lulus dan keputusan mutu.",
+      "Hanya lot yang dirilis bisa dicadangkan Gudang."
+    ]
+  ],
+  "produksi": [
+    [
+      "Pengolahan batch",
+      "Lot bahan bersaldo, jumlah, durasi kerja dan hasil olah.",
+      "Buka batch, catat pemakaian, waktu henti dan hasil CPO serta PK.",
+      "Bahan terpakai dan hasil masuk karantina untuk diuji QC."
+    ],
+    [
+      "Tinjauan biaya",
+      "Pemakaian dan rincian biaya batch.",
+      "Cek perhitungan dan ajukan biaya final.",
+      "Manajemen meninjau, lalu Akuntansi memposting biaya."
+    ]
+  ],
+  "mandor": [
+    [
+      "Rekap regu → Catat panen",
+      "Regu, karyawan, tanggal dan hasil per orang.",
+      "Cocokkan dengan daftar hadir dan bukti panen. Kirim untuk diperiksa.",
+      "HRD meninjau data sebelum perhitungan gaji."
+    ]
+  ],
+  "hrga": [
+    [
+      "Kontrak kerja → Kepesertaan BPJS",
+      "Karyawan, jenis kontrak, mulai dan masa kerja.",
+      "Cek jabatan, grade, gaji dan akhir kontrak. Ajukan ke HRD, kemudian catat BPJS.",
+      "HRD memakai penempatan yang disetujui untuk penggajian."
+    ],
+    [
+      "Presensi · Cuti",
+      "Karyawan, tanggal dan bukti.",
+      "Periksa periode, catat kehadiran dan tindak lanjuti pengganti jika diperlukan.",
+      "HRD memeriksa rekap sebelum menutup periode."
+    ]
+  ],
+  "hrd": [
+    [
+      "Kebutuhan tenaga kerja → Rekrutmen dan pelamar",
+      "Posisi, grade, gaji, jumlah orang dan identitas pelamar.",
+      "Tunggu persetujuan Manajemen. Pilih lowongan, tawarkan posisi dan terima kandidat yang lolos.",
+      "Nomor karyawan terbentuk. HRGA menyiapkan kontrak untuk disetujui HRD."
+    ],
+    [
+      "Payroll dan riwayat",
+      "Periode, karyawan, rekap dan komponen gaji.",
+      "Periksa kontrak dan rekap, lalu hitung dan ajukan gaji.",
+      "Finance memverifikasi gaji sebelum persetujuan dan pembayaran."
+    ]
+  ],
+  "hse": [
+    [
+      "Jadwal pelatihan · Peserta dan sertifikasi · Laporan K3",
+      "Jadwal, peserta dan bukti pemeriksaan.",
+      "Catat kelulusan atau remedial. Ajukan laporan keselamatan.",
+      "Riwayat kompetensi tercatat dan Manajemen meninjau laporan."
+    ],
+    [
+      "Penyerahan APD",
+      "Karyawan, barang dan jumlah.",
+      "Ajukan ke Gudang. Setelah barang keluar, konfirmasi bahwa penerima sudah menerima.",
+      "Bukti penyerahan tersimpan tanpa pengurangan stok kedua."
+    ]
+  ],
+  "sales": [
+    [
+      "Pesanan pelanggan",
+      "Pelanggan, produk, mutu, kota bila ada dan ketentuan uang muka.",
+      "Periksa harga Admin dan pajak. Simpan kontrak, pilih kontrak tersebut dan isi jumlah pesanan.",
+      "Manajemen menyetujui pesanan. Gudang menyiapkan lot dan Treasury memeriksa uang muka."
+    ],
+    [
+      "Laporan piutang",
+      "Pelanggan dan invoice.",
+      "Cocokkan nilai tagihan dengan pembayaran dan nota kredit.",
+      "Sisa piutang dapat ditindaklanjuti bersama Finance."
+    ]
+  ],
+  "finance": [
+    [
+      "Invoice dan kas",
+      "Bukti serah terima, invoice dan penerimaan yang sudah diverifikasi.",
+      "Terbitkan invoice, lalu alokasikan uang muka dan pelunasan sesuai sisa.",
+      "Piutang berkurang sesuai alokasi. Jangan catat uang muka lagi sebagai penerimaan baru."
+    ],
+    [
+      "Payroll dan riwayat",
+      "Komponen gaji dan rekap dari HRD.",
+      "Verifikasi perhitungan atau kembalikan untuk perbaikan.",
+      "Manajemen meninjau pengajuan yang sudah diverifikasi."
+    ],
+    [
+      "Voucher dan rekonsiliasi",
+      "Utang, rekening dan nominal.",
+      "Ajukan voucher. Sesudah disetujui, reservasi dana dan mulai pembayaran.",
+      "Treasury mencocokkan hasilnya dengan mutasi bank."
+    ]
+  ],
+  "treasury": [
+    [
+      "Invoice dan kas → Verifikasi penerimaan bank",
+      "Mutasi, referensi bank, nominal dan bukti.",
+      "Untuk uang muka, pilih pelanggan dan pesanan yang sama. Verifikasi satu kali per mutasi.",
+      "Jika syarat terpenuhi, Gudang bisa mengirim. Finance mengalokasikan dana ke invoice."
+    ],
+    [
+      "Rekonsiliasi bank",
+      "Percobaan pembayaran dan bukti bank.",
+      "Cocokkan hasil transfer sebelum mencatat status.",
+      "Finance dan Akuntansi bisa memeriksa saldo serta utang."
+    ]
+  ],
+  "manajer": [
+    [
+      "Dokumen pengadaan · Voucher pembayaran",
+      "Permintaan, penawaran, pesanan, tagihan atau voucher.",
+      "Periksa jumlah, nilai dan bukti sebelum memutuskan.",
+      "Keputusan diteruskan kepada pembuat dokumen atau petugas berikutnya."
+    ],
+    [
+      "Pesanan pelanggan · Tinjauan biaya",
+      "Limit pelanggan, syarat bayar atau laporan biaya.",
+      "Periksa risiko kredit atau biaya per batch sebelum menyetujui.",
+      "Gudang dapat menyiapkan pesanan. Akuntansi dapat memposting biaya yang disetujui."
+    ],
+    [
+      "Kebutuhan tenaga kerja · Payroll dan riwayat · Laporan K3",
+      "Jumlah posisi, rincian gaji atau temuan K3.",
+      "Tinjau bukti dan pilih tindakan. Jika dikembalikan, sertakan alasan.",
+      "HRD, Finance atau HSE menindaklanjuti keputusan."
+    ]
+  ],
+  "akuntansi": [
+    [
+      "Invoice pemasok → Utang pemasok",
+      "Bukti terima, pesanan dan tagihan pemasok.",
+      "Cocokkan jumlah dan harga. Ajukan lalu posting setelah disetujui.",
+      "Utang terbentuk untuk dibayarkan Finance."
+    ],
+    [
+      "Tinjauan biaya → Buku besar",
+      "Laporan biaya yang disetujui dan referensi jurnal.",
+      "Pratinjau, posting biaya final dan cocokkan debit serta kredit.",
+      "Biaya batch dan jurnal dapat ditelusuri Auditor."
+    ]
+  ],
+  "auditor": [
+    [
+      "Buku besar · Stok · Laporan dan ekspor",
+      "Unit, periode dan dokumen sumber.",
+      "Bandingkan bukti, mutasi dan jurnal. Cek apakah satu kejadian tercatat lebih dari sekali.",
+      "Bukti pemeriksaan dan daftar selisih tanpa mengubah transaksi."
+    ]
+  ]
+}

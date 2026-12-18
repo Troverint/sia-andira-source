@@ -1,0 +1,99 @@
+* {
+	box-sizing: border-box;
+}
+body {
+	margin: 0;
+	background: #f5f7f3;
+	color: #192820;
+	font:
+		16px / 1.6 "Plus Jakarta Sans Variable",
+		system-ui,
+		sans-serif;
+}
+header {
+	background: #153a2b;
+	color: white;
+}
+.brand,
+main {
+	max-width: 66rem;
+	margin: auto;
+	padding: 1.15rem 1.5rem;
+}
+.brand {
+	display: flex;
+	align-items: center;
+	gap: 1.2rem;
+	font-weight: 700;
+}
+.brand span {
+	border-left: 1px solid #90a99a;
+	padding-left: 1.2rem;
+	font-weight: 400;
+}
+main {
+	padding-top: clamp(2rem, 7vw, 5rem);
+}
+h1 {
+	margin: 0;
+	font-size: clamp(1.75rem, 4.5vw, 3rem);
+	line-height: 1.22;
+	letter-spacing: -0.04em;
+}
+.intro {
+	margin: 0.7rem 0 2.2rem;
+	color: #506157;
+}
+.summary {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	border-bottom: 1px solid #dce5dd;
+	padding-bottom: 0.7rem;
+	font-weight: 600;
+}
+.summary strong {
+	color: #1f6247;
+}
+ul {
+	list-style: none;
+	padding: 0;
+	margin: 1rem 0;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 1rem;
+}
+li,
+section {
+	background: #fff;
+	border: 1px solid #dce5dd;
+	border-radius: 0.65rem;
+	padding: 1.4rem;
+	font-weight: 600;
+}
+li {
+	border-left: 4px solid #1f6247;
+}
+button {
+	border: 0;
+	border-radius: 0.4rem;
+	background: #1f6247;
+	color: white;
+	font: inherit;
+	padding: 0.65rem 1.1rem;
+	min-height: 44px;
+	cursor: pointer;
+}
+button:focus-visible {
+	outline: 3px solid #234b8a;
+	outline-offset: 4px;
+}
+@media (max-width: 42rem) {
+	.brand,
+	main {
+		padding-inline: 1rem;
+	}
+	ul {
+		grid-template-columns: 1fr;
+	}
+}

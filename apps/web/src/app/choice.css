@@ -1,0 +1,49 @@
+.workspace .purchase-field select[data-empty],
+.workspace select[data-empty] {
+	color: #485d53;
+	-webkit-text-fill-color: currentColor;
+	background-color: #f3f6f4;
+	border-color: #b4c5ba;
+	opacity: 1;
+	cursor: not-allowed;
+}
+.workspace .choice-help,
+.workspace .choice-summary {
+	display: block;
+	margin: 0.35rem 0 0;
+	font-size: 0.875rem;
+	font-weight: 450;
+	line-height: 1.52;
+	color: #37594a;
+	overflow-wrap: anywhere;
+}
+.workspace .choice-summary {
+	padding-inline-start: 0.75rem;
+	border-inline-start: 3px solid #569875;
+	margin: 0.85rem 0;
+}
+.workspace .purchase-field:has(.choice-help) {
+	align-self: start;
+}
+.workspace form button[type="submit"]:disabled {
+	cursor: not-allowed;
+}
+.guide-entry {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	color: #125941;
+	font-size: 0.875rem;
+	font-weight: 650;
+	min-height: 44px;
+	text-decoration: underline;
+	text-underline-offset: 0.26em;
+	line-height: 1.45;
+}
+.guide-entry:hover {
+	color: #073a29;
+}
+.guide-entry:focus-visible {
+	outline: 3px solid #267c5d;
+	outline-offset: 3px;
+}

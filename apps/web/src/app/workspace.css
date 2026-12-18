@@ -1,0 +1,221 @@
+.skip {
+	position: absolute;
+	left: 0.5rem;
+	top: -5rem;
+	background: white;
+	padding: 0.5rem;
+}
+.skip:focus {
+	top: 0.5rem;
+	z-index: 2;
+}
+.brand a {
+	color: white;
+	text-underline-offset: 0.22em;
+}
+.brand span + a {
+	margin-left: auto;
+}
+.workspace {
+	padding-top: 2rem;
+	padding-bottom: 4rem;
+}
+.workspace h1 {
+	margin: 1.1rem 0;
+}
+.workspace h2 {
+	font-size: 1.15rem;
+	margin: 0.15rem 0 1rem;
+}
+.workspace section {
+	font-weight: 400;
+	margin: 1rem 0;
+	min-width: 0;
+}
+.workspace form {
+	margin: 1rem 0;
+	display: grid;
+	gap: 1rem;
+	justify-items: start;
+}
+.workspace label {
+	display: grid;
+	gap: 0.3rem;
+	font-weight: 600;
+	font-size: 0.9rem;
+}
+.workspace input,
+.workspace select {
+	font: inherit;
+	font-weight: 400;
+	min-height: 44px;
+	width: 100%;
+	min-width: 0;
+	padding: 0.55rem;
+	border: 1px solid #82968a;
+	border-radius: 0.35rem;
+	background: white;
+	color: #192820;
+}
+.workspace .fields {
+	width: 100%;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+	gap: 1rem;
+}
+.workspace a {
+	color: #155b3f;
+	text-underline-offset: 0.2em;
+}
+.workspace nav,
+.toolbar,
+.master-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+}
+.toolbar {
+	justify-content: space-between;
+}
+.toolbar > div {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+}
+.workspace nav {
+	border-bottom: 1px solid #b6c5bb;
+	margin-top: 1.5rem;
+}
+.workspace nav a {
+	padding: 0.7rem 0.65rem;
+	text-decoration: none;
+}
+.workspace nav a[aria-current] {
+	border-bottom: 3px solid #1f6247;
+	font-weight: 700;
+}
+.workspace .purchase-field {
+	display: grid;
+	gap: 0.3rem;
+	min-width: 0;
+	width: 100%;
+}
+.workspace .purchase-lines {
+	border: 1px solid #dce5dd;
+	padding: 1rem;
+	border-radius: 0.55rem;
+}
+.workspace .purchase-lines legend {
+	padding: 0 0.35rem;
+	font-weight: 600;
+}
+.workspace fieldset {
+	border: 0;
+	margin: 0;
+	padding: 0;
+	min-width: 0;
+}
+.workspace .scroll {
+	width: 100%;
+	overflow: auto;
+}
+.workspace table {
+	width: 100%;
+	border-collapse: collapse;
+	text-align: left;
+	font-size: 0.93rem;
+	font-variant-numeric: tabular-nums;
+}
+.workspace th,
+.workspace td {
+	padding: 0.7rem 0.55rem;
+	border-bottom: 1px solid #dce5dd;
+}
+.workspace th {
+	background: #edf3ee;
+}
+.workspace dl {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+	gap: 1rem;
+}
+.workspace dt {
+	font-size: 0.82rem;
+	color: #506157;
+}
+.workspace dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.workspace summary {
+	cursor: pointer;
+	min-height: 44px;
+	padding: 0.5rem;
+	color: #155b3f;
+	font-weight: 650;
+}
+.workspace :focus-visible {
+	outline: 3px solid #234b8a;
+	outline-offset: 2px;
+}
+.workspace .error {
+	color: #89281c;
+	background: #fff2ed;
+	padding: 0.65rem;
+}
+.workspace button:disabled {
+	opacity: 0.65;
+}
+.master-buttons button {
+	background: #edf3ee;
+	color: #16462e;
+}
+.workspace .scroll:focus {
+	outline: 2px solid #234b8a;
+}
+@media (max-width: 38rem) {
+	.workspace .toolbar > div {
+		display: block;
+	}
+	.workspace section {
+		padding: 1rem;
+	}
+	.workspace nav {
+		gap: 0;
+	}
+	.workspace th,
+	.workspace td {
+		padding: 0.55rem;
+	}
+}
+.workspace .sales-tabs {
+	display: flex;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+	margin-bottom: 1rem;
+}
+.workspace .sales-tabs button {
+	min-height: 44px;
+	background: white;
+	color: #155437;
+	border: 1px solid var(--line);
+}
+.workspace .sales-tabs button[aria-pressed="false"]:hover {
+	background: var(--surface-subtle);
+}
+@media (max-width: 40rem) {
+	.workspace .sales-tabs {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		padding-bottom: 0.5rem;
+	}
+	.workspace .sales-tabs button {
+		font-size: 0.875rem;
+		padding: 0.55rem 0.25rem;
+	}
+}
+.workspace .sales-tabs button[aria-pressed="true"] {
+	background: var(--forest);
+	color: white;
+}

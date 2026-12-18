@@ -1,0 +1,439 @@
+.workspace .table-panel {
+	padding: 0;
+	overflow: hidden;
+}
+.workspace .table-panel > h2 {
+	padding: 1rem 1.25rem;
+	margin: 0;
+	border-bottom: 1px solid var(--line);
+}
+.workspace .table-panel > .table-empty {
+	margin: 1rem 1.25rem;
+}
+.transaction-table {
+	min-width: 0;
+}
+.workspace .transaction-table .scroll {
+	border-radius: 0;
+}
+.workspace .transaction-table td,
+.workspace .transaction-table th {
+	vertical-align: middle;
+}
+.workspace .transaction-table th {
+	background: var(--surface-subtle);
+	line-height: 1.4;
+}
+.workspace .transaction-table td {
+	line-height: 1.45;
+}
+.workspace .transaction-table .amount-cell {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+.workspace .transaction-table td.amount-cell {
+	white-space: nowrap;
+}
+.table-tools,
+.table-pager,
+.record-meta,
+.field-label {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.65rem;
+}
+.table-tools {
+	padding: 0.75rem 0;
+}
+.table-panel .table-tools {
+	padding: 0.75rem 1.25rem;
+}
+.workspace .table-tools input {
+	width: min(100%, 16rem);
+	min-width: 0;
+}
+.table-tools span,
+.table-pager span,
+.field-label small {
+	color: var(--muted);
+	font-size: 0.82rem;
+}
+.table-tools span {
+	margin-inline-start: auto;
+	font-variant-numeric: tabular-nums;
+}
+.table-pager {
+	justify-content: flex-end;
+	padding: 0.6rem 0.75rem;
+}
+.workspace .table-pager button,
+.workspace .table-empty button,
+.workspace .return-detail {
+	border: 1px solid #9cb4a5;
+	color: #214d37;
+	background: var(--surface);
+	min-height: 44px;
+}
+.workspace .table-empty {
+	font-size: 0.925rem;
+	line-height: 1.6;
+	padding: 0.8rem;
+	color: var(--muted);
+}
+.row-links a,
+.workspace .transaction-table td > a {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+	padding: 0.25rem;
+	overflow-wrap: anywhere;
+}
+.row-links {
+	min-width: 6.2rem;
+}
+.workspace .action-form {
+	border-bottom: 1px solid var(--line);
+	background: #fff;
+}
+.workspace .action-form > summary {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.8rem;
+	border-inline-start: 3px solid transparent;
+	min-height: 48px;
+	line-height: 1.4;
+	padding: 0.78rem 1rem;
+	list-style: none;
+}
+.action-form > summary::-webkit-details-marker {
+	display: none;
+}
+.action-form > summary::after {
+	content: "";
+	width: 0.48rem;
+	height: 0.48rem;
+	border: solid currentColor;
+	border-width: 0 1.7px 1.7px 0;
+	transform: rotate(45deg);
+	flex: none;
+	margin-inline-end: 0.2rem;
+}
+.workspace .action-form[open] > summary {
+	border-color: var(--accent);
+	background: #e9f3e9;
+	margin: 0;
+}
+.action-form[open] > summary::after {
+	transform: rotate(225deg);
+}
+.workspace .action-form > form {
+	margin: 0;
+	padding: 1rem;
+	border: 1px solid var(--line);
+	border-top: 0;
+}
+.workspace .action-form .fields {
+	align-items: start;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+.field-label {
+	gap: 0.4rem;
+	align-items: baseline;
+}
+.field-label small {
+	font-weight: 400;
+}
+.workspace .purchase-field [aria-invalid="true"] {
+	border: 2px solid #a03523;
+}
+.field-error {
+	color: var(--error);
+}
+.workspace .record-detail h2,
+.workspace .record-detail h3 {
+	overflow-wrap: anywhere;
+}
+.workspace .record-detail dl {
+	padding: 0.9rem 0;
+	border-block: 1px solid var(--line);
+	grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+	gap: 1rem;
+}
+.workspace .record-detail dd {
+	font-weight: 600;
+}
+.workspace .record-detail > a {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+}
+.record-meta,
+.workspace .record-detail > p {
+	margin-bottom: 1rem;
+}
+.workspace [role="alert"]:not(:empty) {
+	color: #802914;
+	background: #fff1eb;
+	border-inline-start: 3px solid #ab4936;
+	padding: 0.65rem 0.85rem;
+	overflow-wrap: anywhere;
+}
+@media (max-width: 40rem) {
+	.workspace .table-panel > h2,
+	.table-panel .table-tools {
+		padding-inline: 0.85rem;
+	}
+	.workspace .transaction-table th,
+	.workspace .transaction-table td {
+		padding: 0.65rem 0.62rem;
+	}
+	.workspace .table-tools {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 0.3rem;
+	}
+	.table-tools input {
+		grid-column: 1 / -1;
+		grid-row: 2;
+	}
+	.table-tools span {
+		grid-column: 2;
+		grid-row: 1;
+	}
+	.workspace .table-tools input {
+		width: 100%;
+	}
+	.table-pager {
+		justify-content: space-between;
+		gap: 0.2rem;
+		padding: 0.5rem 0.3rem;
+	}
+	.table-pager button {
+		font-size: 0.8rem;
+		padding: 0.45rem;
+	}
+	.table-pager span {
+		font-size: 0.74rem;
+	}
+	.workspace .action-form > form {
+		padding: 0.85rem;
+	}
+	.workspace .action-form .fields {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.workspace .action-form > form > button {
+		width: 100%;
+	}
+}
+
+.workspace .scroll-tip {
+	margin: 0.4rem 0;
+	padding: 0.35rem 0.85rem;
+	color: var(--muted);
+	font-size: 0.8rem;
+	line-height: 1.45;
+}
+.workspace section.table-viewport {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+}
+.workspace .transaction-table .scroll:focus-visible {
+	outline-offset: -3px;
+}
+
+@media (max-width: 40rem) {
+	.workspace .invoice-detail table,
+	.workspace .invoice-detail tbody,
+	.workspace .invoice-detail tbody tr {
+		display: block;
+		width: 100%;
+	}
+	.workspace .invoice-detail thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	.workspace .invoice-detail tbody tr {
+		padding: 0.5rem 0.85rem;
+		box-sizing: border-box;
+		border-block-end: 2px solid var(--line);
+	}
+	.workspace .invoice-detail .transaction-table td {
+		display: grid;
+		grid-template-columns: minmax(6rem, 2fr) minmax(0, 3fr);
+		gap: 0.65rem;
+		padding: 0.4rem 0;
+		overflow-wrap: anywhere;
+		white-space: normal;
+		text-align: start;
+	}
+	.workspace .invoice-detail td::before {
+		content: attr(data-label) / "";
+		color: #506157;
+		font-weight: 600;
+	}
+}
+
+.workspace .transaction-table td {
+	font-variant-numeric: tabular-nums;
+}
+.workspace .name-index :is(th, td):first-child {
+	position: sticky;
+	left: 0;
+	background: var(--surface);
+	box-shadow: 1px 0 var(--line);
+	min-width: clamp(6.5rem, 26vw, 12rem);
+	overflow-wrap: anywhere;
+	font-weight: 650;
+}
+.workspace .name-index th:first-child {
+	background: var(--surface-subtle);
+}
+.workspace .name-index tbody tr:hover td:first-child {
+	background: #f7faf7;
+}
+.workspace .name-index td:first-child {
+	color: var(--forest);
+}
+.workspace .name-index td:not(:first-child) {
+	white-space: nowrap;
+}
+.workspace .transaction-table .scroll:has(.name-index) {
+	scroll-padding-left: clamp(6.5rem, 26vw, 12rem);
+}
+
+.workspace .table-panel .table-tools {
+	background: #fafcfb;
+	border-bottom: 1px solid var(--line);
+}
+.workspace .record-meta a {
+	min-height: 44px;
+	display: inline-flex;
+	align-items: center;
+}
+
+@media (max-width: 40rem) {
+	.workspace .purchase-register thead {
+		position: absolute;
+		clip-path: inset(50%);
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+	}
+	.workspace .purchase-register tbody tr {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 0 0.75rem;
+		align-items: center;
+		border-bottom: 1px solid var(--line);
+		padding: 0.45rem 0;
+	}
+	.workspace .purchase-register .transaction-table td {
+		border: 0;
+		padding: 0;
+		font-size: 0.875rem;
+		overflow-wrap: anywhere;
+	}
+	.purchase-register td:first-child {
+		font-weight: 700;
+		grid-column: 1 / 2;
+	}
+	.purchase-register td:last-child {
+		grid-area: 1 / 2;
+		justify-self: end;
+	}
+
+	.purchase-register td:nth-child(3) {
+		justify-self: end;
+	}
+	.purchase-register td:nth-child(2)::before {
+		content: "Jenis " / "";
+		color: var(--muted);
+	}
+}
+
+.table-mode {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding: 0.5rem 1rem;
+	background: var(--surface-subtle);
+}
+.workspace .table-mode .scroll-tip {
+	margin: 0;
+	padding: 0;
+}
+.workspace .table-mode button {
+	background: var(--surface);
+	border: 1px solid #779483;
+	color: var(--forest);
+	font-size: 0.85rem;
+	flex: none;
+	padding: 0.5rem 0.75rem;
+}
+.workspace .table-mode button[data-active="true"] {
+	background: var(--forest);
+	color: white;
+}
+.workspace .table-viewport[data-stacked="true"] :is(table, tbody, tr) {
+	display: block;
+	width: 100%;
+	min-width: 0;
+}
+.workspace .table-viewport[data-stacked="true"] thead {
+	position: absolute;
+	clip-path: inset(50%);
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+}
+.workspace .table-viewport[data-stacked="true"] tr {
+	padding: 0.75rem 1rem;
+	border-bottom: 2px solid var(--line);
+}
+.workspace .table-viewport[data-stacked="true"] tr td {
+	position: static;
+	box-shadow: none;
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+	align-items: center;
+	gap: 0.75rem;
+	min-width: 0;
+	white-space: normal;
+	text-align: left;
+	overflow-wrap: anywhere;
+	padding: 0.45rem 0;
+	border-bottom: 0;
+	background: none;
+}
+.workspace .table-viewport[data-stacked="true"] td::before {
+	content: attr(data-label) / "";
+	font-size: 0.82rem;
+	color: var(--muted);
+	font-weight: 600;
+}
+.workspace .table-viewport[data-stacked="true"] td:first-child {
+	font-weight: 700;
+	border-bottom: 1px solid var(--line);
+}
+.workspace .table-viewport[data-stacked="true"] td > * {
+	grid-column: 2;
+	justify-self: start;
+	max-width: 100%;
+	white-space: normal;
+}
+@media (max-width: 25rem) {
+	.table-mode {
+		padding: 0.55rem 0.75rem;
+	}
+	.workspace .table-mode .scroll-tip {
+		font-size: 0.78rem;
+	}
+}

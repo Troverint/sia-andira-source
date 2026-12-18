@@ -1,0 +1,217 @@
+.record-mix {
+	display: flex;
+	gap: 5px;
+	align-items: center;
+	flex-wrap: wrap;
+	margin: 12px 0 16px;
+	max-width: 100%;
+}
+.record-mix > div {
+	display: flex;
+	gap: 2px;
+	width: 100%;
+	height: 6px;
+	border-radius: 4px;
+	overflow: hidden;
+	margin-bottom: 5px;
+}
+.record-mix button,
+.transaction-table button.inspect-row,
+button.review-values,
+.andira-panel button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	border-radius: 8px;
+	background: #fff;
+	border: 1px solid #cedad5;
+	color: #225443;
+	padding: 8px 12px;
+	font-weight: 600;
+	line-height: 1.4;
+	font-size: 13px;
+	min-height: 38px;
+	width: auto;
+	box-shadow: none;
+	cursor: pointer;
+}
+.record-mix button i {
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	flex: none;
+}
+.record-mix button b {
+	font-variant-numeric: tabular-nums;
+}
+.record-mix button[aria-pressed="true"],
+.record-mix button:hover,
+.transaction-table button.inspect-row:hover,
+button.review-values:hover {
+	background: #e6f2eb;
+	color: #143f31;
+	border-color: #67937f;
+}
+button.review-values {
+	margin: 6px 10px 6px 0;
+}
+dialog.andira-panel {
+	position: fixed;
+	inset: 0 0 0 auto;
+	margin: 0;
+	width: min(455px, 100%);
+	max-width: 100%;
+	height: 100dvh;
+	max-height: 100dvh;
+	background: white;
+	color: #1d322a;
+	border: 0;
+	padding: 0 24px 26px;
+	box-sizing: border-box;
+	box-shadow: -8px 0 40px #152c2322;
+	overscroll-behavior: contain;
+	overflow: auto;
+	line-height: 1.55;
+	text-align: left;
+}
+.andira-panel::backdrop {
+	background: #0b211d66;
+}
+body:has(.andira-panel[open]) {
+	overflow: hidden;
+}
+.andira-panel .panel-head {
+	position: sticky;
+	top: 0;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 20px 0;
+	background: white;
+	border-bottom: 1px solid #dce5df;
+}
+.andira-panel .panel-head h2 {
+	font-size: 20px;
+	margin: 0;
+	color: #173f30;
+}
+dialog.andira-panel dl {
+	display: block;
+	margin: 0 0 20px;
+}
+dialog.andira-panel dl > div {
+	display: grid;
+	grid-template-columns: 42% 1fr;
+	gap: 12px;
+	padding: 13px 0;
+	border-bottom: 1px solid #e3eae6;
+	overflow-wrap: anywhere;
+	background: white;
+}
+dialog.andira-panel dt,
+dialog.andira-panel dd {
+	font-size: 14px;
+	margin: 0;
+	color: #4d6158;
+}
+dialog.andira-panel dd {
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+	color: #152d24;
+}
+@media (max-width: 640px) {
+	.record-mix button,
+	.transaction-table button.inspect-row,
+	button.review-values,
+	.andira-panel button {
+		min-height: 44px;
+	}
+	dialog.andira-panel {
+		padding-inline: 16px;
+	}
+}
+@media print {
+	.record-mix,
+	button.review-values,
+	.inspect-row {
+		display: none !important;
+	}
+}
+.choice-search input[type="search"] {
+	width: 100%;
+	min-width: 0;
+	margin: 0 0 6px;
+}
+.choice-search small {
+	display: block;
+	padding: 0 0 6px;
+}
+.andira-panel p {
+	font-size: 14px;
+}
+.record-mix button:focus-visible,
+.andira-panel button:focus-visible,
+.inspect-row:focus-visible {
+	outline: 3px solid #257665;
+	outline-offset: 3px;
+}
+
+.action-form button.fold-form {
+	background: transparent;
+	color: #285344;
+	border: 0;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	padding: 10px 13px;
+	cursor: pointer;
+}
+.choice-help a {
+	color: #135238;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.andira-panel a {
+	display: inline-block;
+	text-decoration: underline;
+}
+.record-mix button {
+	overflow-wrap: anywhere;
+	max-width: 100%;
+}
+.metric-scale {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 7px;
+	font-size: 12px;
+	color: #3c5c53;
+	margin: 5px 0 0;
+	white-space: nowrap;
+}
+.metric-scale > span {
+	height: 5px;
+	width: 57px;
+	background: #dce6e1;
+	border-radius: 4px;
+	overflow: hidden;
+}
+.metric-scale i {
+	display: block;
+	height: 100%;
+	background: #28765b;
+}
+.choice-search {
+	min-width: 0;
+	max-width: 100%;
+}
+@media (max-width: 640px) {
+	.transaction-table td:has(.metric-scale) {
+		flex-wrap: wrap;
+	}
+	.metric-scale {
+		grid-column: 2;
+		width: 100%;
+	}
+}

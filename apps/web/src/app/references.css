@@ -1,0 +1,28 @@
+.side-group .original-codes {
+	display: flex;
+	align-items: center;
+	cursor: pointer;
+	gap: 0.72rem;
+	padding: 0.55rem 0.8rem;
+	min-height: 44px;
+	color: #25493d;
+	font-size: 0.875rem;
+	font-weight: 550;
+	line-height: 1.45;
+	border-radius: 6px;
+}
+.side-group .original-codes:hover {
+	background: #eff7f2;
+}
+.side-group .original-codes input {
+	width: 1.125rem;
+	height: 1.125rem;
+	flex-shrink: 0;
+	cursor: pointer;
+	margin: 0;
+	accent-color: #076449;
+}
+.side-group .original-codes input:focus-visible {
+	outline: 3px solid #147050;
+	outline-offset: 3px;
+}

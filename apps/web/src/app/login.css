@@ -1,0 +1,484 @@
+.auth-workspace {
+	max-width: none;
+	margin: 0;
+	padding: 0;
+	background: var(--surface);
+	color: var(--ink);
+	min-height: 100dvh;
+}
+.sign-layout {
+	display: grid;
+	grid-template-columns: 46% minmax(0, 1fr);
+	align-items: start;
+	font-size: var(--body);
+	line-height: 1.5;
+}
+.sign-layout :is(button, a, summary, input, select):focus-visible {
+	outline: 3px solid var(--focus);
+	outline-offset: 2px;
+}
+.sign-layout p {
+	margin: 0;
+}
+.sign-scene {
+	position: sticky;
+	top: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 3rem;
+	min-height: 100dvh;
+	padding: clamp(2rem, 3vw, 3.5rem);
+	color: white;
+	background:
+		linear-gradient(
+			180deg,
+			#031d19a8,
+			#0f2b1a12 30%,
+			#07261db0 58%,
+			#082d25 100%
+		),
+		url("../assets/plantation.jpg") center / cover;
+}
+.sign-scene .portal-brand {
+	color: white;
+	gap: 12px;
+}
+.sign-scene .portal-brand:focus-visible {
+	outline-color: white;
+}
+.sign-scene .portal-brand strong {
+	font-size: var(--body);
+	letter-spacing: -0.015em;
+}
+.sign-scene .portal-brand small {
+	font-size: 0.74rem;
+	font-weight: 480;
+	letter-spacing: 0;
+}
+.sign-scene .portal-brand svg {
+	color: white;
+	background: var(--deep);
+	border-radius: 9px;
+	padding: 6px;
+	width: 40px;
+	height: 40px;
+	flex: none;
+}
+.sign-caption {
+	max-width: 30rem;
+	text-wrap: pretty;
+}
+.sign-kicker {
+	font-size: 0.7rem;
+	color: var(--accent);
+	letter-spacing: 0.105em;
+	font-weight: 750;
+	text-transform: uppercase;
+}
+.sign-caption .sign-kicker {
+	color: #9de5bd;
+	letter-spacing: 0.15em;
+}
+.sign-caption .sign-heading {
+	font-size: clamp(1.9rem, 2.45vw, 2.4rem);
+	letter-spacing: -0.035em;
+	font-weight: 740;
+	line-height: 1.2;
+	margin: 12px 0 16px;
+	text-wrap: balance;
+}
+.sign-copy {
+	font-size: 0.94rem;
+	line-height: 1.7;
+	color: #eef7f0;
+}
+.sign-stats {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 1rem;
+	border-top: 1px solid #ffffff40;
+	margin: 2rem 0 0;
+	padding-top: 1.5rem;
+}
+.sign-stats div {
+	display: flex;
+	flex-direction: column-reverse;
+	justify-content: flex-end;
+}
+.sign-stats dd {
+	margin: 0;
+	font-size: 1.5rem;
+	letter-spacing: -0.03em;
+	font-weight: 730;
+	line-height: 1.4;
+}
+.sign-stats dt {
+	color: #d3e6dc;
+	font-size: var(--text-sm);
+}
+.sign-panel {
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	min-height: 100dvh;
+	padding: 1.5rem 2rem;
+}
+/* Keep the form and filter stationary when the role list changes height. */
+@media (min-width: 50.01rem) {
+	.sign-panel[data-demo="true"] {
+		align-items: flex-start;
+		padding-top: max(1.5rem, 50dvh - 28.5rem);
+	}
+}
+.sign-inner {
+	width: min(100%, 30rem);
+	min-width: 0;
+}
+.sign-inner h1 {
+	margin: 7px 0 5px;
+	font-size: 1.55rem;
+	letter-spacing: -0.035em;
+	font-weight: 740;
+	color: var(--deep);
+}
+.sign-lead {
+	color: var(--muted);
+	font-size: var(--text-sm);
+}
+.sign-form {
+	display: grid;
+	gap: 12px;
+	margin-top: 18px;
+}
+.sign-field {
+	display: grid;
+	gap: 5px;
+	min-width: 0;
+}
+.sign-field label {
+	font-weight: 630;
+	font-size: var(--text-sm);
+}
+.sign-field input,
+.demo-top select {
+	font: inherit;
+	background: white;
+	border: 1px solid #b3c2ba;
+	border-radius: var(--control-radius);
+	color: var(--ink);
+	transition: border-color var(--fast) var(--ease);
+}
+.sign-field input {
+	width: 100%;
+	min-width: 0;
+	padding: 8px 12px;
+	min-height: 40px;
+}
+.sign-field input::placeholder {
+	color: #68756f;
+}
+.sign-lead strong {
+	color: var(--accent);
+}
+.sign-field input:read-only {
+	background: var(--surface-subtle);
+	color: var(--deep);
+}
+.sign-field input:focus-visible {
+	outline: 3px solid #176b4a30;
+	outline-offset: 0;
+	border-color: var(--accent);
+}
+.sign-password {
+	position: relative;
+}
+.sign-password input {
+	padding-right: 3rem;
+}
+.sign-password button {
+	display: grid;
+	place-items: center;
+	position: absolute;
+	inset: 1px 1px 1px auto;
+	padding: 0 12px;
+	min-height: 0;
+	min-width: 44px;
+	background: transparent;
+	color: var(--muted);
+}
+.sign-password .ui-icon {
+	width: 17px;
+	height: 17px;
+}
+.auto-password input {
+	padding-right: 5.7rem;
+}
+.auto-password button {
+	font-weight: 700;
+	font-size: var(--text-xs);
+	color: var(--accent);
+}
+.sign-submit {
+	background: var(--forest);
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	justify-content: center;
+	min-height: 44px;
+	font-weight: 690;
+	margin-top: 2px;
+	border-radius: var(--control-radius);
+	transition: background var(--fast) var(--ease);
+}
+.sign-submit .ui-icon {
+	width: 18px;
+	height: 18px;
+}
+.sign-error {
+	color: var(--error);
+	font-weight: 580;
+	font-size: var(--text-sm);
+}
+.sign-layout button:disabled {
+	cursor: wait;
+	opacity: 0.68;
+}
+.demo-picker {
+	margin-top: 16px;
+}
+.demo-top,
+.demo-name {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+}
+.demo-top {
+	margin-bottom: 9px;
+}
+.demo-top h2 {
+	margin: 0;
+	font-size: 0.93rem;
+	letter-spacing: -0.015em;
+}
+.demo-top h2 span {
+	margin-left: 3px;
+	font-size: var(--text-xs);
+	color: var(--muted);
+	font-weight: 550;
+}
+.demo-top select {
+	font-size: var(--text-xs);
+	padding: 5px 8px;
+	min-height: 34px;
+	cursor: pointer;
+}
+.demo-grid {
+	min-width: 0;
+	border: 0;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+	gap: 6px;
+}
+.demo-grid button {
+	padding: 6px 12px;
+	line-height: 1.4;
+	text-align: left;
+	color: var(--ink);
+	background: white;
+	border: 1px solid #d7e0da;
+	border-radius: var(--control-radius);
+	transition:
+		border-color var(--fast) var(--ease),
+		background var(--fast) var(--ease);
+}
+.demo-name {
+	font-size: var(--text-sm);
+	letter-spacing: -0.01em;
+}
+.demo-name code {
+	font:
+		0.71rem ui-monospace,
+		Consolas,
+		monospace;
+	letter-spacing: 0;
+	color: var(--muted);
+}
+.demo-name .ui-icon {
+	width: 17px;
+	height: 17px;
+	stroke-width: 2.25;
+}
+.demo-task {
+	display: block;
+	font-size: 0.75rem;
+	color: var(--muted);
+	margin-top: 2px;
+}
+.demo-grid button:focus-visible {
+	border-color: var(--forest);
+}
+.demo-grid button[aria-pressed="true"] {
+	background: var(--active);
+	color: var(--interactive-hover);
+	border-color: var(--accent);
+}
+.demo-picker .demo-note {
+	display: flex;
+	gap: 6px;
+	margin-top: 12px;
+	font-size: 0.75rem;
+	color: var(--muted);
+}
+.demo-note .ui-icon {
+	width: 15px;
+	height: 15px;
+	flex: none;
+	margin-top: 2px;
+}
+.demo-tour {
+	border: 1px solid var(--outline);
+	border-radius: var(--control-radius);
+	margin-top: 16px;
+	font-size: var(--text-sm);
+}
+.demo-tour summary {
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+	padding: 8px 12px;
+	font-weight: 650;
+	color: var(--forest);
+	border-radius: inherit;
+}
+.demo-tour summary::-webkit-details-marker {
+	display: none;
+}
+.demo-tour summary .ui-icon {
+	width: 18px;
+	height: 18px;
+	color: var(--accent);
+}
+.demo-tour summary .ui-icon:last-child {
+	margin-left: auto;
+	width: 16px;
+	transition: transform var(--fast) var(--ease);
+}
+.demo-tour[open] summary .ui-icon:last-child {
+	transform: rotate(90deg);
+}
+.demo-tour p {
+	padding: 0 14px 10px;
+	color: var(--muted);
+}
+.demo-tour ol {
+	margin: 0;
+	padding: 0 12px 10px 35px;
+}
+.demo-tour li {
+	padding: 0;
+	border: 0;
+	border-top: 1px solid var(--line);
+	border-radius: 0;
+	color: var(--muted);
+}
+.demo-tour button {
+	text-align: left;
+	display: block;
+	width: 100%;
+	font-weight: 450;
+	padding: 9px 6px;
+	background: white;
+	color: var(--ink);
+}
+.demo-tour strong {
+	display: block;
+	color: var(--accent);
+}
+.demo-tour button:disabled {
+	cursor: default;
+}
+@media (hover: hover) {
+	.sign-submit:enabled:hover {
+		background: var(--interactive-hover);
+	}
+	.demo-grid button:enabled:hover,
+	.sign-field input:hover,
+	.demo-top select:hover {
+		border-color: var(--accent);
+	}
+	.demo-grid button[aria-pressed="false"]:enabled:hover,
+	.demo-tour summary:hover,
+	.demo-tour button:enabled:hover,
+	.sign-password button:hover {
+		background: var(--surface-subtle);
+		color: var(--forest);
+	}
+}
+@media (max-width: 62rem) {
+	.sign-layout {
+		grid-template-columns: 40% minmax(0, 1fr);
+	}
+	.sign-scene,
+	.sign-panel {
+		padding-inline: 1.5rem;
+	}
+}
+@media (max-width: 50rem) {
+	.sign-layout {
+		display: block;
+		padding: 2rem clamp(1rem, 6vw, 1.5rem);
+		max-width: 33rem;
+		margin: auto;
+	}
+	.sign-scene {
+		position: static;
+		background: none;
+		min-height: auto;
+		padding: 0;
+		margin-bottom: 2rem;
+	}
+	.sign-scene .portal-brand {
+		color: var(--forest);
+	}
+	.sign-scene .portal-brand:focus-visible {
+		outline-color: var(--focus);
+	}
+	.sign-scene .portal-brand small {
+		color: var(--muted);
+	}
+	.sign-caption {
+		display: none;
+	}
+	.sign-panel {
+		min-height: 0;
+		padding: 0;
+	}
+}
+@media (pointer: coarse), (max-width: 50rem) {
+	.sign-field input {
+		font-size: 1rem;
+		min-height: 46px;
+	}
+	.demo-top select {
+		min-height: 44px;
+		font-size: var(--text-sm);
+	}
+	.demo-grid button {
+		padding-block: 10px;
+	}
+	.demo-task {
+		font-size: var(--text-xs);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.sign-layout * {
+		transition: none;
+	}
+}
