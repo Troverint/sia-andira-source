@@ -1,3 +1,4 @@
+import {voucherContainsOwnSalary} from "../m3/payroll-access.ts";
 import type { Actor } from "../../core/foundation.ts";
 import type { DB } from "../m3/shared.ts";
 type Task = { reference: string; label: string; href: string };
@@ -67,8 +68,8 @@ export async function operationalTasks(db: DB, a: Actor): Promise<Task[]> {
 		"finance.approve",
 		"Setujui voucher",
 		"?view=finance&voucherId=",
-		"SELECT id,reference FROM payment_vouchers WHERE unit_code=? AND state='submitted' AND created_by<>? ORDER BY id",
-		[a.unit, a.id],
+		`SELECT v.id,v.reference FROM payment_vouchers v WHERE v.unit_code=? AND v.state='submitted' AND v.created_by<>? AND NOT ${voucherContainsOwnSalary} ORDER BY v.id`,
+  [a.unit, a.id, a.id],
 	);
 	for (const [permission, state, label] of [
 		["payroll.verify", "draft", "Verifikasi payroll"],
@@ -79,8 +80,15 @@ export async function operationalTasks(db: DB, a: Actor): Promise<Task[]> {
 			permission,
 			label,
 			"?view=payroll&runId=",
-			"SELECT id,CONCAT(month_key,' · ',kind) reference FROM payroll_runs WHERE unit_code=? AND state=? AND (state='approved' OR created_by<>?) ORDER BY id",
-			[a.unit, state, a.id],
+			`SELECT r.id, CONCAT(r.month_key,' · ',r.kind) reference FROM payroll_runs r
+       WHERE r.unit_code=? AND r.state=?
+       AND (r.state='approved' OR r.created_by<>?)
+       AND (r.state='draft' OR (r.verified_by IS NOT NULL AND r.verified_by<>r.created_by))
+       AND (r.state<>'verified' OR r.verified_by<>?)
+       AND NOT EXISTS(SELECT 1 FROM payroll_lines l JOIN employees emp ON emp.id=l.employee_id
+                      WHERE l.run_id=r.id AND emp.user_id=?)
+       ORDER BY r.id`,
+   [a.unit, state, a.id, a.id, a.id],
 		);
 	}
 	for (const [stage, action, label] of [
@@ -92,8 +100,15 @@ export async function operationalTasks(db: DB, a: Actor): Promise<Task[]> {
 			"payroll." + action,
 			label,
 			"?view=payroll&runId=",
-			"SELECT CONCAT(c.run_id,'#koreksi-',c.id) id,c.reference FROM payroll_corrections c JOIN payroll_runs r ON r.id=c.run_id WHERE r.unit_code=? AND c.state=? AND (c.state='approved' OR c.created_by<>?) AND (c.state<>'verified' OR c.verified_by<>?) ORDER BY c.id",
-			[a.unit, stage, a.id, a.id],
+			`SELECT CONCAT(c.run_id,'#koreksi-',c.id) id,c.reference FROM payroll_corrections c
+       JOIN payroll_runs r ON r.id=c.run_id JOIN payroll_lines l ON l.id=c.line_id
+       JOIN employees emp ON emp.id=l.employee_id
+       WHERE r.unit_code=? AND c.state=? AND (c.state='approved' OR c.created_by<>?)
+       AND (c.state='submitted' OR (c.verified_by IS NOT NULL AND c.verified_by<>c.created_by))
+       AND (c.state<>'verified' OR c.verified_by<>?)
+       AND (emp.user_id IS NULL OR emp.user_id<>?)
+       ORDER BY c.id`,
+   [a.unit, stage, a.id, a.id, a.id],
 		);
 	}
 	return tasks;

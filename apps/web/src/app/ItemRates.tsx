@@ -30,7 +30,7 @@ export function ItemRates({masters,run}:{masters:Master[];run:(task:()=>Promise<
  {item&&<>
  <div className="purchase-field"><label htmlFor="new-rate">Harga baru per {unit(item)} (Rp)</label><RupiahInput id="new-rate" key={itemId+purpose} name="price" min={0.01} required onAmount={setDraft}/></div>
  <div className="andira-calc"><div className="calc-values"><div><span>Harga lama</span><strong>{value(item)?money(value(item)!):"Belum diatur"}</strong></div><div><span>Harga baru per {unit(item)}</span><strong>{draft?money(draft):"Isi harga baru"}</strong></div></div>
- <small>{purpose==="sell"?"Harga sebelum pajak kontrak 15%. Sales tidak perlu mengetik ulang harga.":"Harga acuan per satuan. Pengadaan tetap mencocokkan penawaran asli pemasok."}</small>
+ <small>{purpose==="sell"?"Harga sebelum pajak sesuai kontrak. Sales tidak perlu mengetik ulang harga.":"Harga acuan per satuan. Pengadaan tetap mencocokkan penawaran asli pemasok."}</small>
  {draft&&units(draft)===units(value(item))&&<small role="status">Harga sama dengan harga yang berlaku.</small>}
  </div>
  </>}

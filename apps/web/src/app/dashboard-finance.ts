@@ -1,6 +1,6 @@
 import { journalLink } from "./destinations";
 import {
-	amount,
+	amount, part, countPart, units, monthName,
 	browse as go,
 	budgetPanel,
 	date,
@@ -28,6 +28,8 @@ export async function treasury(): Promise<Board> {
 	);
 	const account = to("finance#rekening");
 	const vouchersUrl = to("finance#voucher");
+ const dates=[...new Set(statements.map(s=>String(s.date)))].sort().slice(-5);
+ const outgoing=dates.map(day=>part(date(day),sum(statements.filter(s=>s.date===day && ["out","refund"].includes(String(s.direction))),"amount")));
 	return {
 		action: go("Rekonsiliasi mutasi", "finance#rekonsiliasi"),
 		metrics: [
@@ -69,6 +71,7 @@ export async function treasury(): Promise<Board> {
 		panels: [
 			{
 				title: "Mutasi rekening",
+    breakdown:outgoing.length?{kind:"trend",label:"Pengeluaran pada "+dates.length+" hari mutasi terakhir",segments:outgoing}:undefined,
 				link: register("finance#rekonsiliasi"),
 				lines: priorities(
 					statements.map((r) =>
@@ -90,6 +93,8 @@ export async function treasury(): Promise<Board> {
 			},
 			{
 				title: "Dana per rekening",
+    breakdown:banks.length?{kind:"donut",unit:"money",label:"Saldo buku seluruh rekening",
+     segments:[part("Tersedia",sum(banks,"available")),part("Direservasi",sum(banks,"reserved"))]}:undefined,
 				link: register("finance#rekening"),
 				lines: banks.map((b) =>
 					line(b.code, String(b.name), amount(b.available), account),
@@ -138,17 +143,24 @@ export async function books(user: User): Promise<Board> {
 		items.push(r);
 		grouped.set(r.id, items);
 	}
-	const sources: Panel = {
+	const counts=new Map<string,number>();
+ for(const [r] of grouped.values()){
+  const label=r.payroll_id||r.correction_id?"Penggajian":r.production_id?"Produksi":
+   r.purchase_id?"Pengadaan":r.sale_id?"Penjualan":r.bank_tx_id||r.settlement_id?"Kas dan bank":"Lainnya";
+  counts.set(label,(counts.get(label)??0)+1);
+ }
+ const sources: Panel = {
 		title: "Jejak dokumen sumber",
+  breakdown:counts.size?{kind:"donut",unit:"count",label:"Jumlah jurnal unik per sumber",segments:[...counts].map(([label,n])=>countPart(label,n))}:undefined,
 		link: go("Semua jurnal", "ledger#jurnal"),
 		lines: [...grouped.values()].map((items) => {
 			const r = items[0];
 			const link =
 				(r.hr_issue_id && !user.permissions.includes("post")) ||
-				(r.bank_tx_id && !user.permissions.includes("finance.read")) ||
-				(r.payroll_id && !user.permissions.includes("payroll.read"))
+				((r.bank_tx_id || r.settlement_id) && !user.permissions.includes("finance.read")) ||
+				((r.payroll_id || r.correction_id) && !user.permissions.includes("payroll.read"))
 					? entries
-					: journalLink(r);
+					: journalLink(r) ?? entries;
 			return line(
 				r.document_number ?? "Jurnal " + r.id,
 				"Jurnal " + r.id + " · " + items.length + " baris · Debit",
@@ -159,6 +171,9 @@ export async function books(user: User): Promise<Board> {
 	};
 	const balances: Panel = {
 		title: "Saldo debit − kredit",
+  breakdown:active.length?{kind:"bar",label:"Akun dengan pergerakan debit terbesar",
+   segments:active.map(r=>part(String(r.code)+" · "+r.name,units(r.debit))).filter(s=>s.size>0n)
+    .sort((a,b)=>a.size===b.size?0:a.size>b.size?-1:1).slice(0,4)}:undefined,
 		link: go("Neraca saldo", "ledger"),
 		lines: active.map((r) =>
 			line(
@@ -174,7 +189,7 @@ export async function books(user: User): Promise<Board> {
 		link: register("periods"),
 		lines: periods.map((r) =>
 			line(
-				r.month_key,
+				monthName(r.month_key),
 				"Periode akuntansi",
 				Number(r.closed) ? "Ditutup" : "Terbuka",
 				to("periods"),
@@ -279,7 +294,7 @@ export async function management(user: User, queue: Line[]): Promise<Board> {
 	};
 	return {
 		action: actions.length
-			? ["Tinjau dokumen", actions[0].href ?? to("profile")]
+			? ["Tinjau "+actions.length+" tugas", "#keputusan"]
 			: go("Buka laporan", "reports"),
 		metrics: [
 			stat(
@@ -327,7 +342,7 @@ export async function management(user: User, queue: Line[]): Promise<Board> {
 				link: register("payroll"),
 				lines: runs.map((r) =>
 					line(
-						r.month_key,
+						monthName(r.month_key),
 						r.kind === "thr" ? "THR" : "Reguler",
 						(
 							{
@@ -345,6 +360,9 @@ export async function management(user: User, queue: Line[]): Promise<Board> {
 			},
 			{
 				title: "Kewajiban pembayaran",
+    breakdown:finance.liabilities.some(l=>Number(l.outstanding_amount)>0)?{kind:"bar",label:"Saldo yang belum dibayarkan",
+     segments:[["AP","Pemasok"],["SALARY","Gaji"],["DEDUCTION","Potongan"]].map(([key,label])=>
+      part(label,sum(finance.liabilities.filter(l=>l.kind===key),"outstanding_amount")))}:undefined,
 				link: register("finance#kewajiban"),
 				lines: finance.liabilities
 					.filter((r) => Number(r.outstanding_amount) > 0)

@@ -132,6 +132,7 @@ export function productionRoutes(app: FastifyInstance, pool: Pool) {
     LEFT JOIN (SELECT v.item_id,UPPER(v.grade) grade,SUM(v.free) free FROM (${availableSQL}) v WHERE v.unit_code=? AND v.free>0 AND v.day<=DATE(UTC_TIMESTAMP()+INTERVAL 7 HOUR) GROUP BY v.item_id,UPPER(v.grade)) f ON f.item_id=k.item_id AND f.grade=UPPER(k.grade)
     WHERE doc.unit_code=? AND o.approved_by IS NOT NULL GROUP BY m.code,k.grade,f.free`,[a.unit,a.unit]).then((rows:any[])=>rows.map(r=>({...r,gap:Math.round((Number(r.demand)-Number(r.free))*1000)/1000})).filter(r=>r.gap>0)),
     stocks,
+    openMonths: await db.query("SELECT month_key FROM accounting_periods WHERE closed=0 ORDER BY month_key"),
 				pools,
 				inputs,
 				outputs: outputs.map((o: { id: number }) => ({

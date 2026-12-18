@@ -1,3 +1,4 @@
+import { workflows, canRead } from "../../../../shared/hr-workflows.ts";
 import type { DemoRole } from "../../../../shared/demo-accounts";
 
 export type Destination = {
@@ -56,7 +57,7 @@ const stock = link("stock", "Stok"),
 		"#dokumen-beli",
 	),
 	budget = link("purchase", "Anggaran", "finance", "#anggaran"),
-	ap = link("purchase", "Utang pemasok", "finance", "#utang"),
+	ap = link("purchase", "Utang pemasok", "documents", "#utang"),
 	invoice = sale("invoice", "Invoice dan kas", "documents"),
 	sales = sale("pesanan", "Pesanan pelanggan"),
 	delivery = sale("pengiriman", "Pengiriman", "truck"),
@@ -84,10 +85,13 @@ const pages: Record<DemoRole, Page> = {
 	hrd: page(
 		"HRD",
 		group(
-			"Sumber daya manusia",
-			employees,
+			"Rekrutmen",
 			jobs,
 			service("candidate", "Rekrutmen dan pelamar", "candidate"),
+		),
+		group(
+			"Administrasi karyawan",
+			employees,
 			contract,
 			leave,
 			review,
@@ -136,7 +140,7 @@ const pages: Record<DemoRole, Page> = {
 			link(
 				"dashboard",
 				"Pembayaran gaji",
-				"finance",
+				"exchange",
 				"&queue=payment#periode-payroll",
 			),
 			link("payroll", "Komponen dan alokasi"),
@@ -151,10 +155,13 @@ const pages: Record<DemoRole, Page> = {
 	manajer: page(
 		"Manajemen",
 		group(
-			"Persetujuan",
+			"Persetujuan operasional",
 			register,
 			cost,
 			sales,
+		),
+		group(
+			"Persetujuan keuangan",
 			link("finance", "Voucher pembayaran"),
 			payroll,
 		),
@@ -265,4 +272,112 @@ export function menuFor(role: string, items: Record<string, string>) {
 		.map((key) => link(key, items[key]));
 	if (extra.length) main.push(group("Modul lainnya", ...extra));
 	return main;
+}
+
+const tabs: Record<string, string> = {
+	hr: "SDM",
+	payroll: "Payroll",
+	finance: "Finance",
+	production: "Produksi",
+	sales: "Penjualan",
+	support: "SDM dan K3",
+	reports: "Laporan dan ekspor",
+	profile: "Profil dan tugas",
+	purchase: "Pengadaan",
+	documents: "Dokumen",
+	masters: "Master data",
+	stock: "Stok",
+	ledger: "Buku besar",
+	periods: "Periode",
+};
+export const purchaseRights: Record<string, string> = {
+	PR: "write",
+	RFQ: "buy",
+	QUOTE: "buy",
+	PO: "buy",
+	BPB: "write",
+	INV: "post",
+	RET: "write",
+	INS: "inspect",
+	BUD: "budget",
+};
+
+// The menu and the deep-link guard share one permission model. API authorization
+// remains authoritative when the active role or the document changes.
+export function allowedTabs(permissions: string[]) {
+ const can=(p:string)=>permissions.includes(p);
+ const permitted=(key:string)=>{
+  switch(key){
+   case "support": return Object.values(workflows).some(flow=>canRead(flow,permissions));
+   case "reports": case "profile": return can("portal.self") || can("read");
+   case "sales": case "hr": case "finance": return can("read") && can(key+".read");
+   case "payroll": return can("read") && (can("payroll.read") || can("payroll.batch"));
+   default: return can("read");
+  }
+ };
+ return Object.fromEntries(Object.entries(tabs).filter(([key])=>permitted(key)));
+}
+export function allowedDestination(tab:string, params:URLSearchParams, permissions:string[]){
+ const requested=params.get("view");
+ if(requested && requested!==tab)return false;
+ if(tab==="dashboard")return true;
+ if(!Object.hasOwn(allowedTabs(permissions),tab))return false;
+ const kind=params.get("kind"), create=params.get("create");
+ if(tab==="support" && kind)return Object.hasOwn(workflows,kind) && canRead(workflows[kind],permissions);
+ if(tab==="purchase" && create)return Object.hasOwn(purchaseRights,create) && permissions.includes(purchaseRights[create]);
+ if(tab==="payroll" && (params.has("runId")||params.has("employeeId")))return permissions.includes("payroll.read");
+ return true;
+}
+
+export function accessMode(entry:Destination, permissions:string[]):"edit"|"view" {
+ const [query,anchor]=(entry.suffix??"").split("#");
+ const params=new URLSearchParams(query);
+ const can=(...rights:string[])=>rights.some(p=>permissions.includes(p));
+ function editable(){
+  switch(entry.view){
+   case "masters": return can("master");
+   case "periods": return can("period");
+   case "documents": return can("write","approve","post");
+   case "dashboard": {
+    if(params.get("queue")==="verify")return can("payroll.verify");
+    if(params.get("queue")==="payment")return can("finance.write");
+    return false;
+   }
+   case "profile": return can("portal.self");
+   case "hr": return can("hr.write","hr.validate");
+   case "support": {
+    const kind=params.get("kind");
+    return Object.entries(workflows).some(([key,flow])=>(!kind || key===kind) &&
+     canRead(flow,permissions) && (can(flow.create) || flow.steps.some(step=>can(step.permission))));
+   }
+   case "finance": return anchor==="voucher" ? false : anchor==="rekonsiliasi"?can("finance.reconcile"):
+    can("finance.write","finance.config","finance.approve","finance.reconcile");
+   case "payroll": return can("payroll.write","payroll.verify","payroll.approve","payroll.post","payroll.batch","payroll.config");
+   case "purchase": {
+    const kind=params.get("create");
+    if(kind)return can(purchaseRights[kind]);
+    if(anchor==="anggaran")return can("budget");
+    if(anchor==="utang" || anchor==="sisa-po")return false;
+    return can("approve","buy","write","post","inspect","budget");
+   }
+   case "production": {
+    if(anchor==="batch")return can("production.work");
+    if(anchor==="mutu")return can("inspect");
+    if(anchor==="timbang")return can("write","inspect");
+    if(anchor==="biaya")return can("production.work","approve","post");
+    return !anchor && can("production.work","inspect","write","approve","post");
+   }
+   case "sales": {
+    switch(params.get("area")){
+     case "laporan": return false;
+     case "pengiriman": return can("write","inspect","approve");
+     case "invoice": return can("finance.write","finance.reconcile","approve");
+     case "pesanan": return can("sales.write","approve");
+     default: return can("write","inspect","sales.write","approve","finance.write","finance.reconcile");
+    }
+   }
+   default: return false;
+  }
+ }
+ return editable()?"edit":"view";
 }

@@ -39,7 +39,7 @@ async function post(role, path, payload, version?, token?) {
 	if (token) headers["idempotency-key"] = ref(token);
 	const r = await worker.fetch(
 		new Request(origin + "/api/v1/" + path, {
-			method: "POST",
+			method: payload===undefined?"GET":"POST",
 			headers,
 			body: JSON.stringify(payload),
 		}),
@@ -55,7 +55,7 @@ cookies.clear();
 DB.db.exec(
 	"UPDATE purchase_budgets SET ceiling=30000000 WHERE month_key='2026-12'",
 );
-const watched=["sales_documents","posting_events","stock_movements","stock_balances","sales_fulfillment_history","journal_entries","journal_lines","open_items","sales_controls","sales_lines","sales_reservations","sales_shipments","sales_invoices","sales_invoice_lines","sales_funds","sales_allocations","bank_transactions","bank_accounts"];
+const watched=["payment_destinations","payment_vouchers","payment_lines","payment_attempts","payment_settlements","sales_documents","posting_events","stock_movements","stock_balances","sales_fulfillment_history","journal_entries","journal_lines","open_items","sales_controls","sales_lines","sales_reservations","sales_shipments","sales_invoices","sales_invoice_lines","sales_funds","sales_allocations","bank_transactions","bank_accounts"];
 function snapshot(){
  return watched.map(t=>JSON.stringify(DB.db.prepare("SELECT * FROM "+t+" ORDER BY rowid").all()));
 }
@@ -340,7 +340,7 @@ async function seed() {
 		(await doc("produksi", "production/batches", "OLAH", {
 			centerId: m.OPS,
 			minutes: 120,
-			shift: "Pagi",
+			shift: "Shift 1",
 		}));
 	if (!extra) {
 		const tech = await one(
@@ -389,7 +389,7 @@ async function seed() {
 	const change = {
 		batchId: batch.id,
 		version: 1,
-		shift: "Siang",
+		shift: "Shift 2",
 		minutes: 120,
 		downtime: 0,
 	};
@@ -399,7 +399,17 @@ async function seed() {
 	)
 		await post("produksi", "production/revise", change);
 	await assert.rejects(post("produksi", "production/revise", change), /409/);
-	await doc("produksi", "production/process", "PROSES", {
+	if((await one("SELECT state FROM production_batches WHERE id=?",[batch.id])).state==="draft"){
+  const invalid={reference:ref("INVALID-OUTPUT"),date:day,note,version:2,batchId:batch.id,inputs:[{itemId:m.TBS,locationId:m.GD01,lot:ref("TBS"),qty:purchased}],outputs:[{item:"CPO",qty:purchased},{item:"PK",qty:"0.001"}]};
+  const before=snapshot();
+  await assert.rejects(post("produksi","production/process",invalid),/422.*neraca massa/);
+  assert.deepEqual(snapshot(),before);
+  const short=await post("produksi","production/batches",{reference:ref("MINUTES"),date:day,centerId:m.OPS,minutes:2,downtime:1,stopReason:"Gangguan mesin",shift:"Shift 3"});
+  const capacityBefore=snapshot();
+  await assert.rejects(post("produksi","production/process",{...invalid,version:1,reference:ref("OVER-CAP"),batchId:short.id,outputs:[{item:"CPO",qty:cpo},{item:"PK",qty:kernel}]}),/422.*kapasitas/);
+  assert.deepEqual(snapshot(),capacityBefore);
+ }
+ await doc("produksi", "production/process", "PROSES", {
 		version: 2,
 		batchId: batch.id,
 		inputs: [
@@ -577,8 +587,37 @@ const run = DB.db
 	.prepare("SELECT id,version FROM payroll_runs WHERE kind='regular'")
 	.get();
 const route = "payroll/runs/" + run.id + "/";
-await post("finance", route + "verify", { note }, run.version);
+const demoId=role=>DB.db.prepare("SELECT id FROM users WHERE email=?").get(role+"@andira.test").id;
+const target=DB.db.prepare("SELECT l.id,l.employee_id,l.withholding,al.sequence,al.amount FROM payroll_lines l JOIN payroll_allocations al ON al.line_id=l.id WHERE l.run_id=? AND al.category='admin' ORDER BY l.id LIMIT 1").get(run.id);
+async function rejectOwn(role,request){
+ const previous=DB.db.prepare("SELECT user_id FROM employees WHERE id=?").get(target.employee_id).user_id;
+ const link=DB.db.prepare("UPDATE employees SET user_id=? WHERE id=?");
+ const prior=snapshot();
+ link.run(demoId(role),target.employee_id);
+ try{
+  await assert.rejects(request,/403.*penerima gaji/);
+  const tasks=(await post(role,"profile")).operations;
+  assert(!tasks.some(t=>t.href==="?view=payroll&runId="+run.id || t.href.startsWith("?view=payroll&runId="+run.id+"#koreksi-")));
+  assert.deepEqual(snapshot(),prior);
+ }finally{link.run(previous,target.employee_id)}
+}
+await rejectOwn("hrd",()=>post("hrd",route+"calculate",{employeeId:target.employee_id},run.version));
+await rejectOwn("finance",()=>post("finance",route+"verify",{note},run.version));
+await post("finance",route+"verify",{note},run.version);
+assert.equal((await one("SELECT verified_by FROM payroll_runs WHERE id=?",[run.id])).verified_by,demoId("finance"));
+await rejectOwn("manajer",()=>post("manajer",route+"approve",{note},run.version+1));
+// In the isolated test only, let the verifier also hold the approval permission.
+async function withDualRole(request){
+ DB.db.prepare("INSERT INTO role_permissions(role_code,permission) VALUES('finance','payroll.approve')").run();
+ try{await assert.rejects(request,/403.*(Verifikator|independen)/)}
+ finally{DB.db.exec("DELETE FROM role_permissions WHERE role_code='finance' AND permission='payroll.approve'")}
+}
+await withDualRole(()=>post("finance",route+"approve",{note},run.version+1));
+DB.db.prepare("UPDATE payroll_runs SET verified_by=NULL WHERE id=?").run(run.id);
+await assert.rejects(post("manajer",route+"approve",{note},run.version+1),/409.*Verifikasi lama/);
+DB.db.prepare("UPDATE payroll_runs SET verified_by=? WHERE id=?").run(demoId("finance"),run.id);
 await post("manajer", route + "approve", { note }, run.version + 1);
+await rejectOwn("finance",()=>post("finance",route+"post",{},run.version+2,"GAJI"));
 for (let i = 0; i < 2; i++)
 	await post("finance", route + "post", {}, run.version + 2, "GAJI");
 assert.equal(
@@ -599,7 +638,27 @@ assert.equal(
 	DB.db.prepare("select sum(debit-credit) n from journal_lines").get().n,
 	0,
 );
-console.log("Payroll disetujui dan diposting sekali.");
+const correction={lineId:target.id,sequence:target.sequence,reference:ref("KOR"),date:"2026-12-31",amount:String(target.amount+10000),withholding:String(target.withholding),note};
+await rejectOwn("hrd",()=>post("hrd",route+"corrections",correction));
+const corr=(await post("hrd",route+"corrections",correction)).id;
+const correct=(role,action)=>post(role,"payroll/corrections/"+corr+"/"+action,{});
+await rejectOwn("finance",()=>correct("finance","verify"));
+await correct("finance","verify");
+await rejectOwn("manajer",()=>correct("manajer","approve"));
+await withDualRole(()=>correct("finance","approve"));
+await correct("manajer","approve");
+await rejectOwn("finance",()=>correct("finance","post"));
+const banks=DB.db.prepare("SELECT * FROM bank_accounts ORDER BY id").all();
+await correct("finance","post");
+const after=snapshot();
+await correct("finance","post");
+assert.deepEqual(snapshot(),after);
+assert.deepEqual(DB.db.prepare("SELECT * FROM bank_accounts ORDER BY id").all(),banks);
+assert.equal((await one("SELECT COUNT(*) n FROM posting_events WHERE correction_id=?",[corr])).n,1);
+assert.equal((await one("SELECT SUM(outstanding_amount) n FROM open_items WHERE kind='SALARY'")).n,16160000);
+assert.equal((await one("SELECT sum(debit-credit) n FROM journal_lines")).n,0);
+assert.equal(DB.db.prepare("pragma foreign_key_check").all().length,0);
+console.log("SoD payroll dan koreksi, penolakan gaji sendiri, posting tunggal, saldo dan jurnal OK.");
 
 // Close a month after submission to reproduce a legacy contract in the demo.
 const employeeId = Number(
@@ -716,4 +775,42 @@ assert.equal(
 );
 console.log("Contract revision OK");
 
+// An identity linked after a payroll run must not be able to pay itself
+// through a salary voucher, even if the voucher is already pending.
+const salaryAccount={kind:"SALARY",employeeId:target.employee_id,destination:"DEMO-0040112233"};
+const addDest=()=>post("treasury","finance/destinations",salaryAccount);
+await rejectOwn("treasury",addDest);
+const recipientBank=await addDest();
+const financeReport=await post("finance","finance");
+const salaryItem=financeReport.liabilities.find(x=>x.kind==="SALARY" && x.employee_id===target.employee_id && x.payroll_id===run.id);
+assert(salaryItem);
+const payingBank=financeReport.banks.find(b=>Number(b.available)>10000);
+assert(payingBank);
+const draftVoucher=()=>post("finance","finance/payment-vouchers",{
+ reference:ref("GAJI-UJI"),bankId:payingBank.id,
+ lines:[{itemId:salaryItem.id,destinationId:recipientBank.id,amount:"10000"}]});
+await rejectOwn("finance",draftVoucher);
+const voucher=await draftVoucher();
+const signVoucher=()=>post("manajer","finance/payment-vouchers/"+voucher.id+"/approve",{note},voucher.version);
+await rejectOwn("manajer",async()=>{
+ const inbox=await post("manajer","profile");
+ assert(!inbox.operations.some(t=>t.href==="?view=finance&voucherId="+voucher.id));
+ const report=await post("manajer","finance");
+ assert.equal(report.vouchers.find(v=>v.id===voucher.id).is_self,1);
+ return signVoucher();
+});
+const approved=await signVoucher();
+const lineKey=DB.db.prepare("SELECT id FROM payment_lines WHERE voucher_id=?").get(voucher.id).id;
+const execute=()=>post("finance","finance/payment-voucher-lines/"+lineKey+"/execute",{},approved.version,"VOU-MANDIRI");
+await rejectOwn("finance",execute);
+const attempt=await execute();
+const reserved=snapshot();
+await execute();
+assert.deepEqual(snapshot(),reserved);
+const failedAttempt=()=>post("treasury","finance/payment-attempts/"+attempt.attemptId+"/reconcile",{outcome:"failed",evidence:"Bukti transfer gagal"});
+await rejectOwn("treasury",failedAttempt);
+await failedAttempt();
+assert.deepEqual(DB.db.prepare("SELECT * FROM bank_accounts ORDER BY id").all(),banks);
+assert.equal(DB.db.prepare("pragma foreign_key_check").all().length,0);
+console.log("Pemisahan rekening, voucher, transfer, rekonsiliasi gaji dan pengulangan transaksi OK.");
 console.log("Replays",retries)

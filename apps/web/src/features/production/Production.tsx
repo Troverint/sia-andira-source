@@ -1,4 +1,6 @@
-import {units,fixed} from "../../app/fixed";
+import { SHIFTS, suggestedDay } from "../../../../../shared/trade";
+import { batchMetrics } from "./batch-metrics";
+import {parseUnits,units,fixed} from "../../app/fixed";
 import {timing,deriveTiming,checkTime,elapsed} from "./assistance";
 import { ErrorHelp } from "../../app/ErrorHelp";
 import { Reference } from "../../app/References";
@@ -99,15 +101,22 @@ export function Production({
 			.map((m): Option => [String(m.id), m.name]);
 	const pick = (rows: CellRow[], label: (r: CellRow) => string) =>
 		rows.map((r): Option => [String(r.id), label(r)]);
-	const ref = {...field("reference", "Referensi transaksi"),auto:"PRD"},
-		dt = onDate("date", "Tanggal transaksi"),
+	const openMonths=(report.openMonths??[]).map(m=>String(m.month_key));
+ const shift=(selected:string=SHIFTS[0]):Field=>({
+  ...choose("shift","Shift",SHIFTS.map(s=>[s,s])),
+  initial:SHIFTS.find(s=>s===selected)??"",
+  help:SHIFTS.some(s=>s===selected)?undefined:"Pilih shift sesuai jadwal sebelum menyimpan perubahan."
+ });
+ const independentBatch=(row:CellRow)=>row.submitted_by!==user.id;
+ const ref = {...field("reference", "Referensi transaksi"),auto:"PRD"},
+		dt = {...onDate("date", "Tanggal transaksi"),initial:suggestedDay(openMonths),help:"Gunakan tanggal sesuai bukti. Periode terbuka "+(openMonths.join(", ")||"belum tersedia. Hubungi Akuntansi.")},
 		loc = choose("locationId", "Lokasi persediaan", ids("location"));
 	const batches = (states: string[]) =>
 		choose(
 			"batchId",
 			"Batch",
 			pick(
-				report.batches.filter((r) => states.includes(String(r.state))),
+				report.batches.filter((r) => states.includes(String(r.state)) && (!states.includes("submitted")||independentBatch(r))),
 				(r) => String(r.reference),
 			),
 			states.includes("draft")
@@ -166,10 +175,17 @@ export function Production({
 	const opts = report.stocks.map(
 		(s): Option => [
 			JSON.stringify([s.item_id, s.location_id, s.lot]),
-			`${String(s.item)} · ${s.lot} · ${s.location} · ${decimal(s.qty)}`,
+			`${String(s.item)} · ${s.lot} · ${s.location} · ${decimal(s.qty)} ${s.uom}`,
 		],
 	);
-	const daily = report.batches.filter((r) => !day || r.date === day);
+	const byLot=new Map(opts.map(([id],i)=>[id,report.stocks[i]] as const));
+ const metrics=(values:Record<string,string>)=>batchMetrics(
+  drafts.find(row=>String(row.id)===values.batchId),
+  Array.from({length:lines},(_,i)=>{
+   const stock=byLot.get(values["stock"+i]);
+   return {item:stock?.item,location:stock?.location,quantity:values["qty"+i]};
+  }),values.cpo,values.pk);
+ const daily = report.batches.filter((r) => !day || r.date === day);
 	const target = new URLSearchParams(location.search).get("event");
 	const selected = report.actions.find((r) => String(r.id) === target);
 	return (
@@ -307,10 +323,7 @@ export function Production({
 										key={editId + "-" + editing.version}
 										title={"Ubah shift · " + editing.reference}
 										fields={[
-											{
-												...field("shift", "Shift"),
-												initial: String(editing.shift_name),
-											},
+											shift(String(editing.shift_name)),
 											...timing(String(editing.shift_minutes),String(editing.downtime),String(editing.stop_reason??"")),
 										]}
 										derive={deriveTiming} validate={checkTime} submit="Simpan perubahan batch"
@@ -331,7 +344,7 @@ export function Production({
 							{...field("reference", "Nomor batch"),auto:"BATCH"},
 							dt,
 							choose("centerId", "Pusat biaya", ids("cost_center")),
-							choose("shift","Shift",[["Pagi","Pagi"],["Siang","Siang"],["Sore","Sore"],["Malam","Malam"]]),
+							shift(),
 ...timing(),
 						])}
 						<label>
@@ -356,16 +369,31 @@ export function Production({
 							title="Catat pemakaian dan hasil"
  validate={v=>{
  for(let i=0;"stock"+i in v;i++){
- const s=report.stocks[opts.findIndex(([id])=>id===v["stock"+i])];
+ const s=byLot.get(v["stock"+i]);
+ if(v["qty"+i]&&parseUnits(v["qty"+i],3)===null)return "Periksa kuantitas bahan "+(i+1)+". Gunakan maksimal tiga desimal.";
  if(s&&units(v["qty"+i],3)>units(s.qty,3))return "Lot "+s.lot+" kurang "+decimal(fixed(units(v["qty"+i],3)-units(s.qty,3),3))+" "+s.uom+". Kurangi pemakaian atau tambah lot bahan lain. Gudang dapat memeriksa saldo penerimaan.";
  }
- return "";
+ return metrics(v).warning;
+ }}
+ summary={v=>{
+  if(!v.batchId)return null;
+  const x=metrics(v);
+  return <div className="andira-calc" aria-live="polite">
+   <strong>{x.input} dari kapasitas {x.capacity} · {x.minutes} menit efektif</strong>
+   <div className="calc-values">
+    <div><span>Utilisasi kapasitas</span><strong>{x.utilization}</strong></div>
+    <div><span>OER · CPO</span><strong>{x.oer}</strong></div>
+    <div><span>KER · PK</span><strong>{x.ker}</strong></div>
+    <div><span>Susut</span><strong>{x.loss}</strong></div>
+   </div>
+   <small>Kapasitas 30 ton/jam. OER dan KER dihitung dari berat TBS. Susut dihitung dari TBS dan bahan olah ulang.{x.rework?" Untuk olah ulang tanpa TBS, OER dan KER tidak tersedia.":""}</small>
+  </div>;
  }}
  derive={(v,fields)=>fields.map(f=>{
  if(f.name.startsWith("qty")){
  const lot=v["stock"+f.name.slice(3)];
- const stock=report.stocks[opts.findIndex(([id])=>id===lot)];
- return {...f,depends:lot,min:0.001,step:"0.001",help:stock?"Tersedia "+decimal(stock.qty)+". Isi pemakaian aktual sesuai hasil timbang.":undefined}
+ const stock=byLot.get(lot);
+ return {...f,depends:lot,label:stock?f.label.replace("satuan stok",String(stock.uom)):f.label,min:0.001,step:"0.001",help:stock?"Tersedia "+decimal(stock.qty)+" "+stock.uom+". Isi pemakaian aktual sesuai hasil timbang.":undefined}
  }
  if(f.name==="reason")return {...f,optional:!["cpo","pk"].some(k=>v[k]!==""&&Number(v[k])===0)};
  if(!f.name.startsWith("stock"))return f;
@@ -467,7 +495,8 @@ export function Production({
 							])}
 						{allowed("approve") && (
 							<>
-								{form("approve", "Setujui laporan", [
+								{report.batches.some(row=>row.state==="submitted"&&!independentBatch(row))&&<p className="form-note">Laporan yang Anda ajukan perlu ditinjau oleh Manajemen lain.</p>}
+        {report.batches.some(row=>row.state==="submitted"&&independentBatch(row)) && form("approve", "Setujui laporan", [
 									ref,
 									dt,
 									{
@@ -478,7 +507,7 @@ export function Production({
 									},
 									notes("Catatan tinjauan"),
 								])}
-								{form("return", "Kembalikan laporan", [
+								{report.batches.some(row=>["submitted","approved"].includes(String(row.state))&&independentBatch(row)) && form("return", "Kembalikan laporan", [
 									ref,
 									dt,
 									batches(["submitted", "approved"]),

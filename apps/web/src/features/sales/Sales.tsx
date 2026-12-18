@@ -1,6 +1,7 @@
 import {contractFields,contractLabel,contractPayload,percentages} from "./Contract";
-import {Amounts,paymentRows,saleWarning,orderTotals} from "./Amounts";
-import {fixed} from "../../app/fixed";
+import {Amounts,paymentRows,saleWarning} from "./Amounts";
+import {suggestedDay} from "../../../../../shared/trade";
+import {fixed,parseUnits} from "../../app/fixed";
 import {saleFields,billingOptions} from "./assistance";
 import { ErrorHelp } from "../../app/ErrorHelp";
 import { Reference } from "../../app/References";
@@ -153,7 +154,7 @@ export function Sales({ user, masters }: { user: User; masters: Master[] }) {
 	const sourceInvoice = data.invoices.find(
 		(row) => String(row.id) === sourceId,
 	);
-	const d = data,
+	const d:Data = {...data,lots:[...data.lots,...(data.scheduledLots??[])]},
 		can = (p: string) => user.permissions.includes(p);
 	const invoiceLines = sourceInvoice
 		? d.invoiceLines.filter((row) => row.invoice_id === sourceInvoice.id)
@@ -191,7 +192,7 @@ export function Sales({ user, masters }: { user: User; masters: Master[] }) {
 	const cust = pick("customerId", "Pelanggan", "customers", (r) =>
 			String(r.name),
 		),
-		order = pick("orderId","Pesanan penjualan","orders",r=>r.reference+" · "+d.customers.find(c=>c.id===r.customer_id)?.name+" · kurang uang muka "+money(fixed(orderTotals(d,r).due))),
+		order = pick("orderId","Pesanan penjualan","orders",r=>r.reference+" · "+d.customers.find(c=>c.id===r.customer_id)?.name),
 		line = pick(
 			"lineId",
 			"Baris pesanan",
@@ -270,7 +271,10 @@ export function Sales({ user, masters }: { user: User; masters: Master[] }) {
 		fields: Field[],
 		prepare: (v: Values) => Record<string, unknown> = (v) => v,
 	) =>
-		can(permission) && (
+		can(permission) &&
+  !(kind==="approve" && pending.length>0 && pending.every(o=>o.actor_id===user.id)) &&
+  !(kind==="credit-approve" && d.credits.some(o=>!o.approved_doc) && !d.credits.some(o=>!o.approved_doc && o.actor_id!==user.id)) &&
+  !(kind==="refund-approve" && d.refunds.some(o=>!o.approved_doc) && !d.refunds.some(o=>!o.approved_doc && o.actor_id!==user.id)) && (
 			<Form
 				initialOpen={kind === "amend"}
 				key={
@@ -285,10 +289,14 @@ export function Sales({ user, masters }: { user: User; masters: Master[] }) {
  groups={kind==="contracts"?{reference:"Dokumen dan pelanggan",itemId:"Produk dan harga",control:"Penyerahan dan pembayaran",estimate:"Pratinjau nilai"}:undefined}
  derive={(v,base,draft)=>kind==="contracts"?contractFields(v,base,d,masters,draft):saleFields(kind,v,base,d)}
  summary={v=><Amounts v={v} d={d} kind={kind} masters={masters}/>}
- validate={v=>saleWarning(kind,v,d)}
+ validate={v=>{
+ if(v.date&&d.openMonths&&!d.openMonths.some(m=>m.month_key===v.date.slice(0,7)))return "Tanggal di luar periode terbuka. Periksa bukti atau minta Akuntansi memeriksa Periode.";
+ if(kind==="contracts"&&v.estimate&&parseUnits(v.estimate,3)===null)return "Isi estimasi dalam kg, maksimal tiga angka desimal.";
+ return saleWarning(kind,v,d);
+ }}
 fields={[
 					{ ...field("reference", "Nomor referensi"), auto: codes[kind]??"JUAL" },
-					{...onDate("date", "Tanggal transaksi"),derived:true,help:"Hari ini · waktu Jakarta (WIB)"},
+					{...onDate("date", "Tanggal transaksi"),initial:suggestedDay((d.openMonths??[]).map(m=>String(m.month_key))),help:"Pilih tanggal sesuai bukti dalam periode terbuka. Periode tersedia "+((d.openMonths??[]).map(m=>m.month_key).join(", ")||"belum ada. Hubungi Akuntansi → Periode.")},
 					...fields,
 				]}
 				save={async (v) => {
@@ -599,7 +607,7 @@ fields={[
 												.filter((l) => l.order_id === o.id)
 												.map((l) => l.item + " " + l.qty + " kg")
 												.join(", "),
-										(o) => !o.approved_by,
+										(o) => !o.approved_by && o.actor_id !== user.id,
 									),
 									initial: sourceId ?? undefined,
 								},
@@ -630,7 +638,7 @@ fields={[
 						/>
 						<Table
 							title="Stok tersedia untuk dijual"
-							rows={d.lots}
+							rows={data.lots}
 							columns={[
 								["item", "Produk"],
 								["grade", "Grade"],
@@ -773,7 +781,7 @@ fields={[
 							reason,
 						])}
 						{form("approve", "credit-approve", "Setujui nota kredit", [
-							pick("noteId", "Nota kredit", "credits"),
+							pick("noteId", "Nota kredit", "credits", undefined, r=>!r.approved_doc && r.actor_id!==user.id),
 						])}
 						{form("finance.write", "refund-requests", "Ajukan refund", [
 							fund,
@@ -781,7 +789,7 @@ fields={[
 							amt,
 							reason,
 						])}
-						{form("approve", "refund-approve", "Setujui refund", [refund])}
+						{form("approve", "refund-approve", "Setujui refund", [pick("refundId","Permintaan refund","refunds",undefined,r=>!r.approved_doc && r.actor_id!==user.id)])}
 						{form(
 							"finance.reconcile",
 							"refund-pay",

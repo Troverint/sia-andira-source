@@ -6,6 +6,10 @@ export function focusSection(el: HTMLElement | null) {
 	}
 }
 export function journalLink(r: CellRow) {
+	if (r.correction_id && r.correction_run_id)
+		return "/workspace?view=payroll&runId="+r.correction_run_id+"#koreksi-"+r.correction_id;
+	if (r.settlement_id)
+		return "/workspace?view=finance&settlementId="+r.settlement_id+(r.bank_tx_id?"&bankTxId="+r.bank_tx_id:"")+"#rekonsiliasi";
 	if (r.hr_issue_id)
 		return "/workspace?view=support&kind=ppe&record=" + r.hr_issue_id;
 	if (r.purchase_id)
@@ -16,5 +20,5 @@ export function journalLink(r: CellRow) {
 	if (r.sale_id) return "/workspace?view=sales&event=" + r.sale_id;
 	if (r.production_id)
 		return "/workspace?view=production&event=" + r.production_id;
-	return linkDoc(String(r.document_id));
+	return r.document_id ? linkDoc(String(r.document_id)) : undefined;
 }

@@ -1,10 +1,11 @@
+import { Chart } from "./Charts";
 import { Reference } from "./References";
 import { focusSection } from "./destinations";
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./PortalShell";
 import { Loading } from "./Loading";
-import { type User, type CellRow } from "./workspace-api";
+import { ApiError, type User, type CellRow } from "./workspace-api";
 import {
 	type Route,
 	type Panel,
@@ -59,9 +60,15 @@ async function boardFor(user: User): Promise<Board> {
 			};
 	}
 }
+export function ExpiredSession() {
+ return <div className="dash-failure" role="alert">
+  Sesi sudah berakhir. Pilih kembali akun Anda untuk memuat data terbaru.{" "}
+  <button type="button" onClick={()=>location.assign("/workspace")}>Pilih akun</button>
+ </div>;
+}
 function useRead<T>(load: () => Promise<T>) {
 	const [data, setData] = useState<T>();
-	const [failure, fail] = useState(false);
+	const [failure, fail] = useState<Error | null>(null);
 	const [attempt, retry] = useState(0);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: parent keyed by assignment, only a manual retry repeats the read
 	useEffect(() => {
@@ -70,8 +77,8 @@ function useRead<T>(load: () => Promise<T>) {
 			.then((value) => {
 				if (active) setData(value);
 			})
-			.catch(() => {
-				if (active) fail(true);
+			.catch((error) => {
+				if (active) fail(error instanceof Error ? error : new Error());
 			});
 		return () => {
 			active = false;
@@ -79,13 +86,13 @@ function useRead<T>(load: () => Promise<T>) {
 	}, [attempt]);
 	return {
 		data,
-		error: failure ? (
+		error: failure instanceof ApiError && failure.status===401 ? <ExpiredSession/> : failure ? (
 			<div className="dash-failure" role="alert">
-				Ringkasan belum dapat dimuat. Tetap di akun ini, cek koneksi dan unit di Dasbor, lalu coba lagi. Jika masih gagal, beri tahu Admin.{" "}
+				{failure instanceof ApiError ? failure.message : "Ringkasan belum dapat dimuat. Periksa koneksi lalu coba lagi. Jika masih gagal, beri tahu Admin."}{" "}
 				<button
 					type="button"
 					onClick={() => {
-						fail(false);
+						fail(null);
 						retry((n) => n + 1);
 					}}
 				>
@@ -123,12 +130,12 @@ function Indicators({ items }: { items: Metric[] }) {
 		</div>
 	);
 }
-export function Flow({ steps, label }: { steps: Route[]; label: string }) {
+export function Flow({ steps, label, numbered=true }: { steps: Route[]; label: string; numbered?:boolean }) {
 	return (
 		<nav className="dash-flow" aria-label={label}>
 			{steps.map(([name, url], index) => (
 				<a key={url} href={url}>
-					<span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+					{numbered && <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>}
 					{name}
 					<Icon name="chevron" />
 				</a>
@@ -158,24 +165,8 @@ function Card({ panel }: { panel: Panel }) {
 					</a>
 				)}
 			</div>
-			{breakdown && (
-				<div className="dash-breakdown">
-					<p>{breakdown.label}</p>
-					<div className="dash-bars" aria-hidden="true">
-						{breakdown.segments.map((s) => (
-							<i key={s.label} style={{ flexGrow: Math.max(0, s.size) }} />
-						))}
-					</div>
-					{breakdown.segments.map((s) => (
-						<div key={s.label} className="dash-part">
-							<i aria-hidden="true" />
-							{s.label}
-							<strong>{s.value}</strong>
-						</div>
-					))}
-				</div>
-			)}
-			{!breakdown && !lines.length && (
+			{breakdown && <Chart data={breakdown}/>}
+   {!breakdown && !lines.length && (
 				<p className="dash-empty">
 					{empty ?? "Belum ada catatan di unit ini."}
 				</p>
@@ -226,9 +217,16 @@ export function UnitOverview({ user }: { user: User }) {
 	if (error) return error;
 	if (!data) return <Loading dashboard label="Memuat dashboard unit" />;
 	// Keep related panels together without leaving a gap beneath shorter lists.
-	const [first, second, third, ...more] = data.panels;
-	const primary = more.length ? [first, third] : [first];
-	const secondary = more.length ? [second, ...more] : [second, third];
+	const primary:Panel[]=[],secondary:Panel[]=[];
+ // Keep priority queues first, then balance chart and list heights between columns.
+ let left=0,right=0;
+ for(const panel of data.panels){
+  const count=Math.min(panel.lines.length,panel.limit??5);
+  const chart=panel.breakdown;
+  const size=80+count*66+(chart?55+chart.segments.length*44+(chart.kind==="donut"?180:chart.kind==="trend"?100:0):count?0:50);
+  if(left<=right){primary.push(panel);left+=size}
+  else{secondary.push(panel);right+=size}
+ }
 	const target = document.getElementById("period-control");
 	return (
 		<div className="unit-overview" data-account-view={user.role}>
@@ -241,7 +239,7 @@ export function UnitOverview({ user }: { user: User }) {
 					target,
 				)}
 			<Indicators items={data.metrics} />
-			{!!data.flow.length && <Flow label="Alur kerja" steps={data.flow} />}
+			{!!data.flow.length && <Flow label={user.role==="manajer"?"Pintasan lintas siklus":"Alur kerja"} numbered={user.role!=="manajer"} steps={data.flow} />}
 			<div className="dash-grid">
 				{[primary, secondary].map(
 					(group) =>
@@ -312,7 +310,7 @@ export function CashSummary() {
 				stat(
 					"Dana tersedia",
 					rupiah(data.banks, "available"),
-					data.banks.length + " rekening",
+					"Saldo saat ini · " + data.banks.length + " rekening",
 					"finance",
 					to("finance#rekening"),
 				),

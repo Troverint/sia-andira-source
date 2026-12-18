@@ -248,6 +248,17 @@ export function TransactionTable({
 	const lastPage = Math.max(0, Math.ceil(matches.length / pageSize) - 1);
 	const current = serverPage ? 0 : Math.min(page, lastPage);
 	const start = current * pageSize;
+ const pageRows=matches.slice(start,start+pageSize);
+ const [narrow,setNarrow]=useState(()=>matchMedia("(max-width: 56rem)").matches);
+ useEffect(()=>{
+  const query=matchMedia("(max-width: 56rem)");
+  const update=()=>setNarrow(query.matches);
+  query.addEventListener("change",update);
+  return ()=>query.removeEventListener("change",update);
+ },[]);
+ const hasLinks=!!links && pageRows.some(r=>links(r).length>0);
+ const showActions=narrow||hasLinks;
+ const actionLabel=narrow?"Detail":"Tautan";
 	function search(value: string) {
 		setQuery(value);
 		setPage(0);
@@ -379,11 +390,11 @@ export function TransactionTable({
 										)}
 									</th>
 								))}
-								<th scope="col">Detail</th>
+								{showActions && <th scope="col">{actionLabel}</th>}
 							</tr>
 						</thead>
 						<tbody>
-							{matches.slice(start, start + pageSize).map((row) => (
+							{pageRows.map((row) => (
 								<tr key={JSON.stringify(row)}>
 									{columns.map(([key, label]) => {
 										const value = reference(display(row, key));
@@ -419,9 +430,9 @@ export function TransactionTable({
 											</td>
 										);
 									})}
-									{
-										<td className="row-links" data-label="Detail">
-											<button
+									{showActions &&
+          <td className="row-links" data-label={actionLabel}>
+           {narrow && <button
 												type="button"
 												className="inspect-row"
 												onClick={() => setPicked(row)}
@@ -431,7 +442,7 @@ export function TransactionTable({
 												}
 											>
 												Lihat
-											</button>
+           </button>}
 											{links?.(row).map(([href, label]) => (
 												<a href={href} key={href}>
 													{label}

@@ -51,10 +51,20 @@ await assert.rejects(post("sales","masters/5/rates",rate),/403/);
 const {id:rateId}=await post("admin","masters/5/rates",rate);
 await assert.rejects(post("admin","masters/5/rates",{...rate,price:"16000"}),/409/);
 const contract={customerId:20,itemId:5,rateId,price:"15000",taxRate:"15",grade:"A",control:"delivery",right:"unconditional",termDays:10,depositPercent:"30"};
-for(const invalid of [{price:"1"},{taxRate:"0"},{date:"2026-12-12"},{deposit:"500"},{depositPercent:"-1"}]){
+for(const invalid of [{price:"1"},{taxRate:"-1"},{taxRate:"100.01"},{taxRate:"11.001"},{date:"2026-11-12"},{deposit:"500"},{depositPercent:"-1"}]){
  await assert.rejects(doc("sales","sales/contracts","BAD",{...contract,...invalid}),/422|409/);
 }
 const sale=await doc("sales","sales/contracts","KON",contract);
+const taxSnapshot=()=>pick("SELECT tax_bps b FROM sales_contracts WHERE id="+Number(sale.id)).b;
+assert.equal(taxSnapshot(),1500);
+for(const [rate,bps] of [[undefined,1100],["0",0],["12.34",1234],["100",10000]] as const){
+ const created=await doc("sales","sales/contracts","TAX-"+bps,{...contract,date:"2026-12-12",taxRate:rate});
+ assert.equal(pick("SELECT tax_bps b FROM sales_contracts WHERE id="+Number(created.id)).b,bps);
+ assert.equal(taxSnapshot(),1500);
+}
+DB.db.exec("INSERT INTO accounting_periods(month_key,closed) VALUES('2026-11',1)");
+await assert.rejects(doc("sales","sales/contracts","CLOSED",{...contract,date:"2026-11-30"}),/409/);
+assert.deepEqual((await post("sales","sales")).openMonths.map(m=>m.month_key),["2026-12"]);
 const {id:orderId}=await doc("sales","sales/orders","SO",{lines:[{contractId:sale.id,qty:"10"}]});
 await doc("manajer","sales/approve","APP",{orderId});
 const lineId=pick("SELECT id FROM sales_lines WHERE order_id="+Number(orderId)).id;
@@ -77,6 +87,10 @@ await pay("B1","51749");
 assert.deepEqual(snapshot(),before);
 await blocked();
 const remainder=await pay("B2","1");
+const dated=await post("gudang","sales");
+assert.equal(dated.funds.length,0);
+assert.equal(dated.depositsByDay.find(x=>x.order_id===orderId && x.day===day)?.deposit_paid,"51750.00");
+assert.ok(dated.lots.concat(dated.scheduledLots).every(row=>/^\d{4}-\d{2}-\d{2}$/.test(row.release_day)));
 const shipment=await send();
 before=snapshot();
 await send();
@@ -102,8 +116,14 @@ await assert.rejects(weigh({unripe:"2990"}),/422/);
 await weigh({});
 assert.equal(pick("SELECT net_qty-deduction accepted FROM purchase_inspections WHERE ticket='WEIGH-CROSS'").accepted,2965);
 const centerId=pick("SELECT id FROM master_records WHERE unit_code='PKS' AND code='OPS'").id;
-const batch=fields=>doc("produksi","production/batches","OLAH",{centerId,shift:"Pagi",minutes:480,downtime:30,...fields});
-for(const b of [{},{downtime:480},{downtime:-1}])await assert.rejects(batch(b),/422/);
+const batch=fields=>doc("produksi","production/batches","OLAH",{centerId,shift:"Shift 1",minutes:480,downtime:30,...fields});
+for(const b of [{},{downtime:480},{downtime:-1},...["Pagi","Shift 4","Malam",""].map(shift=>({shift,downtime:0}))])await assert.rejects(batch(b),/422/);
 const created=await batch({stopReason:"Perawatan terjadwal"});
 assert.equal(pick("SELECT shift_minutes-downtime minutes FROM production_batches WHERE id="+Number(created.id)).minutes,450);
-console.log("Rates, tax, deposit boundary, delivery, invoice, full settlement, replay, weight and effective shift OK");
+const revise=(version,shift)=>post("produksi","production/revise",{batchId:created.id,version,shift,minutes:480,downtime:0});
+await assert.rejects(revise(1,"Pagi"),/422/);
+await revise(1,"Shift 2");
+await revise(2,"Shift 3");
+assert.equal(pick("SELECT shift_name s FROM production_batches WHERE id="+Number(created.id)).s,"Shift 3");
+assert.ok((await post("produksi","production")).batches.every(b=>/^Shift [123]$/.test(b.shift_name)));
+console.log("Tarif 0–100%, bawaan 11%, periode, uang muka, penyelesaian, replay, timbang dan tiga shift OK");

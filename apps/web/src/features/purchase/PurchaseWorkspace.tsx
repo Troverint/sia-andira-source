@@ -1,5 +1,6 @@
 import {unitLabel,purchaseTotal,unitText,stages,remainder,remainingHelp,lineValue} from "./assistance";
- import {units,fixed,lesser} from "../../app/fixed";
+ import { purchaseRights as rights } from "../../app/role-pages";
+import {parseUnits,units,fixed,lesser} from "../../app/fixed";
 import { AmountHint,Automatic,NoteSelect,documentNumber } from "../../app/AssistedFields";
 import { ReviewFields } from "../../app/RecordTools";
 import { ErrorHelp } from "../../app/ErrorHelp";
@@ -63,17 +64,6 @@ const paths: Record<string, string> = {
 	RET: "returns",
 	INS: "inspections",
 	BUD: "budgets",
-};
-const rights: Record<string, string> = {
-	PR: "write",
-	RFQ: "buy",
-	QUOTE: "buy",
-	PO: "buy",
-	BPB: "write",
-	INV: "post",
-	RET: "write",
-	INS: "inspect",
-	BUD: "budget",
 };
 const states: Record<string, string> = {
 	submitted: "Diajukan",
@@ -312,7 +302,11 @@ function Editor({
  const count=amounts[i+":qty"]??initialQty,tax=amounts[i+":tax"]??initialTax;
  const total=purchaseTotal(count,price,tax);
  const limit=!old&&(kind==="PO"||kind==="QUOTE"||kind==="INV")?initialQty:"";
- const problem=product&&!source?"Harga belum tersedia. Minta Admin membuka Master data → Harga jual dan pembelian → Acuan harga beli, pilih "+product.name+" lalu simpan harga. Muat ulang setelah harga tersedia.":limit&&units(count,3)>units(limit,3)?"Jumlah melebihi "+(kind==="INV"?"yang belum ditagih":kind==="PO"?"yang masih dapat dipesan":"permintaan awal")+" ("+unitText(limit,unit)+"). Kelebihan "+unitText(fixed(units(count,3)-units(limit,3),3),unit)+". Kurangi jumlah atau periksa dokumen sumber.":count&&units(count,3)<=0n?"Kuantitas harus lebih dari nol dengan maksimal tiga angka desimal.":"";
+ const quantity=parseUnits(count,3),cost=parseUnits(price),vat=parseUnits(tax);
+ const problem=count&&(quantity===null||quantity<=0n)?"Kuantitas harus lebih dari nol dengan maksimal tiga angka desimal.":
+  price&&(cost===null||cost<=0n)?"Harga harus lebih dari nol dengan maksimal dua angka desimal.":
+  tax&&(vat===null||vat<0n)?"Pajak harus nol atau lebih dengan maksimal dua angka desimal.":
+  product&&!source?"Harga belum tersedia. Minta Admin membuka Master data → Harga jual dan pembelian → Acuan harga beli, pilih "+product.name+" lalu simpan harga. Muat ulang setelah harga tersedia.":limit&&units(count,3)>units(limit,3)?"Jumlah melebihi "+(kind==="INV"?"yang belum ditagih":kind==="PO"?"yang masih dapat dipesan":"permintaan awal")+" ("+unitText(limit,unit)+"). Kelebihan "+unitText(fixed(units(count,3)-units(limit,3),3),unit)+". Kurangi jumlah atau periksa dokumen sumber.":"";
  return {i,old,suffix,line,product,item,receipt,unit,origin,source,manual,price,count,tax,total,initialTax,initialQty,problem};
  });
  const grandTotal=entryRows.reduce((sum,row)=>sum+row.total,0n);

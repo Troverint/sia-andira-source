@@ -1,13 +1,13 @@
 import {ErrorHelp} from "../../app/ErrorHelp";
 import { Reference } from "../../app/References";
 import { focusSection } from "../../app/destinations";
-import { Flow, CashSummary } from "../../app/UnitOverview";
-import { to, support } from "../../app/dashboard-model";
-import { createPortal } from "react-dom";
+import { Flow, CashSummary, ExpiredSession } from "../../app/UnitOverview";
+import { DonutChart, HorizontalBarChart, TrendBarChart } from "../../app/Charts";
+import { part, units, to, support } from "../../app/dashboard-model";
 import { Loading } from "../../app/Loading";
 import { useEffect, useState } from "react";
 import { Icon } from "../../app/PortalShell";
-import { api, money, type User } from "../../app/workspace-api";
+import { ApiError, api, money, type User } from "../../app/workspace-api";
 import { workflows } from "../../../../../shared/hr-workflows";
 import "./payroll-dashboard.css";
 
@@ -17,6 +17,8 @@ type Period = {
 	kind: string;
 	state: string;
 	created_by: number;
+ verified_by:number|null;
+ is_self:number;
 	employees: number;
 	gross: string;
 	net: string;
@@ -66,10 +68,11 @@ const stateNames: Record<string, string> = {
 	posted: "Terposting",
 };
 const ready = (r: Period, user: User) =>
-	r.state === "draft" &&
+	r.state === "draft" && !Number(r.is_self) &&
 	r.created_by !== user.id &&
 	Number(r.employees) > 0 &&
 	Boolean(Number(r.complete_coverage));
+const postable=(r:Period)=>r.state==="approved" && !Number(r.is_self) && r.verified_by!=null && r.verified_by!==r.created_by;
 const payable = (r: Period) =>
 	r.state === "posted" && Number(r.outstanding) > 0;
 function action(r: Period, user: User): [string, string] {
@@ -84,7 +87,7 @@ function action(r: Period, user: User): [string, string] {
 		];
 	if (user.role === "finance") {
 		if (ready(r, user)) return [runUrl(r), "Verifikasi payroll"];
-		if (r.state === "approved") return [runUrl(r), "Tinjau untuk posting"];
+		if (postable(r)) return [runUrl(r), "Tinjau untuk posting"];
 		if (payable(r)) return [paymentUrl(r), "Proses pembayaran gaji"];
 	}
 	return [runUrl(r), "Lihat rincian payroll"];
@@ -183,12 +186,6 @@ function PayrollStatus({ period }: { period: Period }) {
 	);
 }
 function Attendance({ days }: { days: Day[] }) {
-	const varied =
-		new Set(
-			days.map((d) =>
-				Number(d.total) ? Number(d.present) / Number(d.total) : 0,
-			),
-		).size > 1;
 	return (
 		<section className="pay-panel attendance">
 			<div className="panel-top">
@@ -198,23 +195,10 @@ function Attendance({ days }: { days: Day[] }) {
 				</a>
 			</div>
 			{days.length ? (
-				days.map((d) => (
-					<div className="pay-day" key={d.day}>
-						<span>{formatDay(d.day)}</span>
-						{varied && Number(d.total) > 0 && (
-							<meter
-								aria-label={"Kehadiran " + d.day}
-								min={0}
-								max={Number(d.total)}
-								value={Number(d.present)}
-							/>
-						)}
-						<strong>
-							{d.present} / {d.total} hadir
-						</strong>
-					</div>
-				))
-			) : (
+				<HorizontalBarChart label="Kehadiran per hari tercatat" kind="bar" maximum={10000n}
+      segments={days.map(d=>({label:formatDay(d.day),value:d.present+" / "+d.total+" hadir",
+       size:d.total?BigInt(d.present)*10000n/BigInt(d.total):0n}))}/>
+   ) : (
 				<p className="quiet">Belum ada catatan presensi.</p>
 			)}
 		</section>
@@ -225,7 +209,7 @@ function PayInbox({ rows, hr }: { rows: Task[]; hr: boolean }) {
 		<section className="pay-panel inbox">
 			<div className="panel-top">
 				<h2>{hr ? "Tugas HRD" : "Tugas Finance"}</h2>
-				<span>{rows.length} tugas</span>
+				<span>{rows.length} tugas · semua periode</span>
 			</div>
 			{rows.length ? (
 				<ul className="worklist">
@@ -252,7 +236,7 @@ function PayInbox({ rows, hr }: { rows: Task[]; hr: boolean }) {
 export function PayrollDashboard({ user }: { user: User }) {
 	const [data, setData] = useState<Summary>(),
 		[tasks, setTasks] = useState<Task[]>([]),
-		[error, setError] = useState(""),
+		[error, setError] = useState<Error | null>(null),
 		[retry, setRetry] = useState(0),
 		[picked, setPicked] = useState(
 			new URLSearchParams(location.search).get("period") ?? "",
@@ -279,7 +263,7 @@ export function PayrollDashboard({ user }: { user: User }) {
 				]);
 			})
 			.catch((e) => {
-				if (live) setError(e.message);
+				if (live) setError(e instanceof Error ? e : new Error("Hubungan ke server terputus."));
 			});
 		return () => {
 			live = false;
@@ -289,14 +273,15 @@ export function PayrollDashboard({ user }: { user: User }) {
 		if (data && location.hash === "#periode-payroll")
 			focusSection(document.getElementById("periode-payroll"));
 	}, [data]);
+	if (error instanceof ApiError && error.status===401) return <ExpiredSession/>;
 	if (error)
 		return (
 			<div role="alert">
-				<ErrorHelp message={error} />{" "}
+				<ErrorHelp message={error.message} />{" "}
 				<button
 					type="button"
 					onClick={() => {
-						setError("");
+						setError(null);
 						setRetry((n) => n + 1);
 					}}
 				>
@@ -334,7 +319,7 @@ export function PayrollDashboard({ user }: { user: User }) {
 						(x.state === "returned" ||
 							(x.state === "draft" &&
 								!(x.employees > 0 && Number(x.complete_coverage))))
-					: ready(x, user) || payable(x) || x.state === "approved",
+					: ready(x, user) || payable(x) || postable(x),
 			)
 			.map((x) => ({
 				href: action(x, user)[0],
@@ -360,7 +345,6 @@ export function PayrollDashboard({ user }: { user: User }) {
 						: 0;
 	const lastDay = data.attendance?.[0];
 
-	const host = document.getElementById("period-control");
 	const stageNote =
 		r?.state === "returned"
 			? "Dikembalikan untuk revisi HRD"
@@ -384,31 +368,6 @@ export function PayrollDashboard({ user }: { user: User }) {
 	const workforce = data.hr;
 	return (
 		<div className={hr ? "pay-dash people" : "pay-dash funds"}>
-			{r &&
-				host &&
-				createPortal(
-					<label className="period-select">
-						<Icon name="periods" />
-						<select
-							aria-label="Periode payroll"
-							value={r.id}
-							onChange={(e) => {
-								const value = e.target.value;
-								const url = new URL(location.href);
-								url.searchParams.set("period", value);
-								history.replaceState(history.state, "", url);
-								setPicked(value);
-							}}
-						>
-							{runs.map((x) => (
-								<option key={x.id} value={x.id}>
-									{periodName(x)}
-								</option>
-							))}
-						</select>
-					</label>,
-					host,
-				)}
 			{hr && workforce && (
 				<div className="workforce">
 					<Metric
@@ -443,7 +402,7 @@ export function PayrollDashboard({ user }: { user: User }) {
 			)}
 			{!hr && <CashSummary />}
 			<Flow
-				label={hr ? "Alur SDM" : "Alur Finance"}
+				label={hr ? "Alur SDM" : "Pintasan Finance"} numbered={hr}
 				steps={
 					hr
 						? [
@@ -465,6 +424,26 @@ export function PayrollDashboard({ user }: { user: User }) {
 					<section className="pay-panel pay-feature">
 						{r ? (
 							<>
+								<label className="period-select">
+						<span>Periode penggajian</span>
+						<select
+							aria-label="Periode penggajian"
+							value={r.id}
+							onChange={(e) => {
+								const value = e.target.value;
+								const url = new URL(location.href);
+								url.searchParams.set("period", value);
+								history.replaceState(history.state, "", url);
+								setPicked(value);
+							}}
+						>
+							{runs.map((x) => (
+								<option key={x.id} value={x.id}>
+									{periodName(x)}
+								</option>
+							))}
+						</select>
+					</label>
 								<div className="panel-top">
 									<h2>
 										{hr ? "Payroll" : "Rincian penggajian"}{" "}
@@ -642,29 +621,22 @@ export function PayrollDashboard({ user }: { user: User }) {
 					{hr ? (
 						<Attendance days={days} />
 					) : (
-						runs.length > 1 && (
-							<section className="pay-panel pay-trend">
-								<h2>Gaji bersih per periode</h2>
-								{runs.slice(0, 5).map((x) => (
-									<div key={x.id} className="pay-day">
-										<span>{periodName(x)}</span>
-										<strong>{money(String(x.net))}</strong>
-										{Number(x.net) >= 0 && (
-											<meter
-												aria-label={"Gaji bersih " + periodName(x)}
-												min={0}
-												max={Math.max(
-													1,
-													...runs.slice(0, 5).map((v) => Number(v.net)),
-												)}
-												value={Number(x.net)}
-											/>
-										)}
-									</div>
-								))}
-							</section>
-						)
-					)}
+						<>
+       {r && r.employees>0 && <section className="pay-panel">
+        <h2>Komposisi gaji bruto</h2>
+        <DonutChart label={periodName(r)} unit="money" kind="donut"
+         segments={[part("Gaji bersih",units(r.net)),part("Potongan",units(r.withholding))]}/>
+       </section>}
+       {runs.length>1 && <section className="pay-panel pay-trend">
+        <h2>Gaji bersih per periode</h2>
+        <TrendBarChart label="Urutan periode dari yang terlama" kind="trend"
+         segments={runs.slice(0,5).reverse().map(x=>({
+           ...part(periodName(x),units(x.net)),
+           tick:new Date(x.month_key+"-01T00:00:00Z").toLocaleDateString("id-ID",{month:"short",year:"2-digit",timeZone:"UTC"})+(x.kind==="thr"?" THR":"")
+          }))}/>
+       </section>}
+      </>
+     )}
 				</div>
 			</div>
 		</div>

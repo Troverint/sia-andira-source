@@ -1,4 +1,5 @@
 import type { Pool } from "mariadb";
+import { independentRecipient, independentRun } from "./payroll-access.ts";
 import { payrollDashboard } from "./payroll-dashboard.ts";
 import { correctionRoutes } from "./payroll-corrections.ts";
 import { correctionTotals, correctedAmounts } from "./payroll-read-model.ts";
@@ -58,13 +59,14 @@ export async function calculatePayroll(
 		fail(409, "Payroll belum dapat dihitung ulang.");
 	const employee = id(b.employeeId);
 	const placements = await db.query(
-		`SELECT p.id,p.monthly_salary FROM employee_placements p JOIN employees e ON e.id=p.employee_id
+		`SELECT p.id,p.monthly_salary,e.user_id FROM employee_placements p JOIN employees e ON e.id=p.employee_id
   WHERE p.employee_id=? AND e.unit_code=? AND p.starts<=LAST_DAY(CONCAT(?,'-01'))
    AND (p.ends IS NULL OR p.ends>=CONCAT(?,'-01')) ORDER BY p.starts DESC LIMIT 2`,
 		[employee, a.unit, r.month_key, r.month_key],
 	);
 	const [p] = placements;
 	if (!p) fail(422, "Penempatan karyawan tidak sesuai periode.");
+	independentRecipient(a,p.user_id);
 	if (r.kind === "regular" && placements.length > 1)
 		fail(
 			422,
@@ -201,7 +203,7 @@ export async function calculatePayroll(
 		],
 	);
 	await db.query(
-		"UPDATE payroll_runs SET state='draft',version=version+1 WHERE id=?",
+		"UPDATE payroll_runs SET state='draft',verified_by=NULL,version=version+1 WHERE id=?",
 		[run],
 	);
 	await audit(
@@ -226,6 +228,9 @@ async function post(
 		[first.month_key],
 	);
 	const r = await payroll(db, a, run, true);
+	await independentRun(db,a,run);
+	if (r.state === "approved" && (r.verified_by == null || r.verified_by === r.created_by))
+		fail(409,"Bukti verifikasi tidak lengkap. Manajemen perlu mengembalikan payroll untuk diverifikasi ulang oleh Finance.");
 	const hash = digest(`payroll:${run}:${expected}`);
 	const [seen] = await db.query(
 		"SELECT payload_hash FROM m3_commands WHERE actor_id=? AND command_key=?",
@@ -339,7 +344,7 @@ export function payrollRoutes(app: App, pool: Pool) {
 					),
 				};
 			const runs = await db.query(
-				"SELECT r.id,r.month_key,r.kind,r.state,r.version,r.created_by,DATE_FORMAT(r.posting_date,'%Y-%m-%d') posting_date,j.id journal_id FROM payroll_runs r LEFT JOIN posting_events e ON e.payroll_id=r.id LEFT JOIN journal_entries j ON j.event_id=e.id WHERE r.unit_code=? ORDER BY r.id DESC",
+				"SELECT r.id,r.month_key,r.kind,r.state,r.version,r.created_by,r.verified_by,DATE_FORMAT(r.posting_date,'%Y-%m-%d') posting_date,j.id journal_id FROM payroll_runs r LEFT JOIN posting_events e ON e.payroll_id=r.id LEFT JOIN journal_entries j ON j.event_id=e.id WHERE r.unit_code=? ORDER BY r.id DESC",
 				[a.unit],
 			);
 			const rules = await db.query(
@@ -351,8 +356,8 @@ export function payrollRoutes(app: App, pool: Pool) {
 				[a.unit],
 			);
 			const employees = await db.query(
-				"SELECT id,number,name FROM employees WHERE unit_code=? ORDER BY number",
-				[a.unit],
+				"SELECT id,number,name,CASE WHEN user_id=? THEN 1 ELSE 0 END is_self FROM employees WHERE unit_code=? ORDER BY number",
+				[a.id,a.unit],
 			);
 			return { runs, rules, batches, employees };
 		}),
@@ -361,10 +366,10 @@ export function payrollRoutes(app: App, pool: Pool) {
 		run(req, "payroll.read", async (db, a) => {
 			const r = await payroll(db, a, key(req));
 			const lines = await db.query(
-				`SELECT l.*,${correctedAmounts},e.name,o.outstanding_amount salary_balance,d.outstanding_amount deduction_balance
+				`SELECT l.*,${correctedAmounts},e.name,CASE WHEN e.user_id=? THEN 1 ELSE 0 END is_self,o.outstanding_amount salary_balance,d.outstanding_amount deduction_balance
    FROM payroll_lines l JOIN employees e ON e.id=l.employee_id LEFT JOIN posting_events p ON p.payroll_id=l.run_id
    LEFT JOIN open_items o ON o.event_id=p.id AND o.source_line=l.id AND o.kind='SALARY' LEFT JOIN open_items d ON d.event_id=p.id AND d.source_line=l.id AND d.kind='DEDUCTION' ${correctionTotals} WHERE l.run_id=?`,
-				[r.id],
+				[a.id,r.id],
 			);
 			const allocations = await db.query(
 				"SELECT a.*, a.amount+COALESCE((SELECT SUM(c.cost_delta) FROM payroll_corrections c WHERE c.line_id=a.line_id AND c.sequence=a.sequence AND c.state='posted'),0) effective_amount,b.reference batch,m.name center FROM payroll_allocations a JOIN payroll_lines l ON l.id=a.line_id JOIN master_records m ON m.id=a.center_id LEFT JOIN payroll_batches b ON b.id=a.batch_id WHERE l.run_id=? ORDER BY a.line_id,a.sequence",
@@ -481,6 +486,12 @@ return { run: r, lines, allocations, history, revisions, corrections,components 
 					const expected = version(req),
 						note = str(body(req).note, 150);
 					if (r.version !== expected) fail(412, "Versi payroll berubah.");
+					await independentRun(db,a,r.id);
+					if (action === "approve") {
+						if (r.verified_by === a.id) fail(403,"Verifikator tidak boleh menyetujui payroll yang sama. Minta Manajemen lain meninjau.");
+						if (r.state === "verified" && (r.verified_by == null || r.verified_by === r.created_by))
+							fail(409,"Verifikasi lama belum mencatat petugas. Kembalikan payroll untuk diperiksa ulang oleh Finance.");
+					}
 					if (a.id === r.created_by)
 						fail(403, "Penyusun tidak dapat mengesahkan payroll sendiri.");
 					const next =
@@ -512,8 +523,8 @@ return { run: r, lines, allocations, history, revisions, corrections,components 
 							);
 					}
 					await db.query(
-						"UPDATE payroll_runs SET state=?,version=version+1 WHERE id=?",
-						[next, r.id],
+						"UPDATE payroll_runs SET state=?,verified_by=?,version=version+1 WHERE id=?",
+						[next, action === "verify" ? a.id : action === "return" ? null : r.verified_by, r.id],
 					);
 					await audit(
 						db,

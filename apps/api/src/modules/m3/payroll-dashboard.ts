@@ -6,7 +6,8 @@ export async function payrollDashboard(db: DB, actor: Actor) {
 	if (!["hrd", "finance"].includes(actor.role))
 		fail(403, "Dashboard tidak tersedia untuk peran ini.");
 	const periods = await db.query(
-		`SELECT r.id,r.month_key,r.kind,r.state,r.created_by,
+		`SELECT r.id,r.month_key,r.kind,r.state,r.created_by,r.verified_by,
+        EXISTS(SELECT 1 FROM payroll_lines pl JOIN employees em ON em.id=pl.employee_id WHERE pl.run_id=r.id AND em.user_id=?) is_self,
         COUNT(s.line_id) employees,COALESCE(SUM(s.corrected_gross),0) gross,
         COALESCE(SUM(s.corrected_net),0) net,COALESCE(SUM(s.corrected_withholding),0) withholding,
         COALESCE(SUM(s.outstanding_amount),0) outstanding,COALESCE(SUM(s.allocated),0) allocated,
@@ -20,9 +21,9 @@ export async function payrollDashboard(db: DB, actor: Actor) {
             LEFT JOIN open_items o ON o.event_id=e.id AND o.source_line=l.id AND o.kind='SALARY'
             ${correctionTotals}
         ) s ON s.run_id=r.id WHERE r.unit_code=?
-        GROUP BY r.id,r.month_key,r.kind,r.state,r.created_by,r.cutoff_id
+        GROUP BY r.id,r.month_key,r.kind,r.state,r.created_by,r.verified_by,r.cutoff_id
         ORDER BY r.month_key DESC,r.kind,r.id DESC`,
-		[actor.unit, actor.unit],
+		[actor.id, actor.unit, actor.unit],
 	);
 	const runs = periods.map(
 		(r: { employees: bigint; complete_coverage: number }) => ({

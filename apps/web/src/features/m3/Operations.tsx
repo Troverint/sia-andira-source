@@ -1,5 +1,5 @@
 import {payrollFields,payrollWarning} from "./payroll-assistance";
-import {units} from "../../app/fixed";
+import {parseUnits,units} from "../../app/fixed";
 import { AmountHint, Automatic, NoteSelect, documentNumber } from "../../app/AssistedFields";
 import { ReviewFields } from "../../app/RecordTools";
 import { ErrorHelp } from "../../app/ErrorHelp";
@@ -29,7 +29,7 @@ type Field = {
 	optional?: boolean;
 	initial?: string;
 	example?: string;
- auto?:string; derived?:boolean; display?:string; help?:string; depends?:string; choices?:string[]; min?:number; step?:string;
+ auto?:string; derived?:boolean; display?:string; help?:string; depends?:string; choices?:string[]; min?:number; max?:number; step?:string;
 };
 type Save = (
 	path: string,
@@ -152,7 +152,7 @@ function Input({ config,context }: { config: Field; context:string }) {
 					defaultValue={config.initial}
 					placeholder={config.example}
 					inputMode={config.type === "number" ? "decimal" : undefined}
-					min={config.min} step={config.step??(config.type === "number" ? "any" : undefined)}
+					min={config.min??(config.type==="number"?0:undefined)} max={config.max} step={config.step??(config.type === "number" ? "any" : undefined)}
 				/>
 			)}
 			{rupees&&<AmountHint id={id+"-amount"} value={amountHint}/>}{config.help&&<small id={id+"-guide"} className="field-help">{config.help}</small>}
@@ -190,7 +190,18 @@ function Form({
 	const defaults=Object.fromEntries(source.map(f=>[f.name,f.initial??""]));
  const fields=derive?.({...defaults,...draft},source,draft)??source;
  const valuesNow=Object.fromEntries(fields.map(f=>[f.name,f.derived?f.initial??"":draft[f.name]??f.initial??""]));
- const warning=validate?.(valuesNow);
+ function numericWarning(values: Record<string,string>) {
+  for(const f of fields){
+   const value=values[f.name];
+   if(f.type!=="number" || f.derived || !value)continue;
+   const places=f.step==="1" ? 0 : f.step==="0.01" || /\bRp\b/.test(f.label) ? 2 : 3;
+   const parsed=parseUnits(value,places);
+   if(parsed===null || parsed<0n)return f.label+" harus berupa angka nol atau lebih"+(places?", maksimal "+places+" angka desimal.":" tanpa desimal.");
+   if(f.max!==undefined && parsed>BigInt(f.max)*10n**BigInt(places))return f.label+" maksimal "+f.max+".";
+  }
+  return "";
+ }
+ const warning=numericWarning(valuesNow)||validate?.(valuesNow);
 	// Mount large option lists on first open. Keep the form mounted to preserve edits.
 	const [mounted, setMounted] = useState(
 		() => initialOpen || !fields.some((f) => (f.options?.length ?? 0) > 50),
@@ -210,7 +221,7 @@ function Form({
 			string,
 			string
 		>;
-		if (validate?.(values) || warning) return;
+		if (numericWarning(values) || validate?.(values) || warning) return;
 		if (
 			(/^(Tolak|Hapus|Batalkan|Akhiri|Nonaktifkan)/.test(title)||values.decision==="reject") &&
 			!window.confirm(
@@ -239,7 +250,7 @@ function Form({
 			{mounted && (
 				<form
 					onSubmit={onSubmit} aria-busy={saving}
-					onChange={validate||derive?(e)=>{
+					onChange={validate||derive||summary||fields.some(f=>f.type==="number")?(e)=>{
  const t=e.target as HTMLInputElement;
  if(!t.name)return;
  const next={...draft,[t.name]:t.dataset.money?(amountValue(t.value)??"").replace(/\.$/,""):t.value};
@@ -504,6 +515,9 @@ function Payroll({
 }) {
 	const allowed = (p: string) => user.permissions.includes(`payroll.${p}`),
 		r = expanded?.run;
+ const selfLines=new Set(expanded?.lines.filter(line=>Number(line.is_self)===1).map(line=>line.id));
+ const independent=!!r && !selfLines.size && r.created_by!==user.id;
+ const verified=!!r && r.verified_by!=null && r.verified_by!==r.created_by;
 	const centers = masters
 		.filter((m) => m.kind === "cost_center" && m.active)
 		.map((m) => [String(m.id), m.name] as Option);
@@ -511,7 +525,7 @@ function Payroll({
 	const employee = choose(
 		"employeeId",
 		"Karyawan",
-		options(data.employees, (e) => `${e.number} · ${e.name}`),
+		options(data.employees.filter(e=>Number(e.is_self)!==1), (e) => `${e.number} · ${e.name}`),
 	);
 	return (
 		<>
@@ -544,7 +558,7 @@ function Payroll({
 											choose(
 												"allocation",
 												"Karyawan dan alokasi asal",
-												expanded.allocations.map((a) => {
+												expanded.allocations.filter(a=>!selfLines.has(a.line_id)).map((a) => {
 													const line = expanded.lines.find(
 														(l) => l.id === a.line_id,
 													);
@@ -593,7 +607,7 @@ function Payroll({
 										post: "Posting",
 									};
 									return (
-										<section key={text(c.id)} id={`koreksi-${c.id}`}>
+										<section ref={focusSection} tabIndex={-1} key={text(c.id)} id={`koreksi-${c.id}`}>
 											<h3>Koreksi {c.reference}</h3>
 											<p>
 												{expanded.lines.find((l) => l.id === c.line_id)?.name} ·
@@ -612,10 +626,11 @@ function Payroll({
 													{c.claim_delta}
 												</p>
 											)}
-											{action &&
+											{action && !selfLines.has(c.line_id) &&
 												allowed(action) &&
 												(action === "post" || c.created_by !== user.id) &&
-												(action !== "approve" || c.verified_by !== user.id) && (
+            (action !== "post" || (c.verified_by!=null && c.verified_by!==c.created_by)) &&
+												(action !== "approve" || (c.verified_by!=null && c.verified_by !== user.id && c.verified_by!==c.created_by)) && (
 													<button
 														type="button"
 														onClick={() => void save(path + action, {})}
@@ -623,7 +638,7 @@ function Payroll({
 														{labels[action]} koreksi {c.reference}
 													</button>
 												)}
-											{action &&
+											{action && !selfLines.has(c.line_id) &&
 												allowed("approve") &&
 												c.created_by !== user.id && (
 													<Form
@@ -722,7 +737,9 @@ function Payroll({
 									submit="Hitung dan simpan"
 								/>
 							)}
-						{allowed("verify") && r.state === "draft" && (
+						{selfLines.size>0 && r.state!=="posted" && <p className="form-note">Payroll memuat slip Anda. Minta petugas lain yang berwenang memprosesnya.</p>}
+      {["verified","approved"].includes(text(r.state)) && !verified && <p className="form-note">Verifikator belum tercatat. Minta Manajemen mengembalikan payroll, lalu HRD memperbarui slip dan Finance memverifikasi ulang.</p>}
+      {allowed("verify") && independent && r.state === "draft" && (
 							<Form
 								title="Verifikasi komponen dan alokasi"
 								fields={[notes("Catatan verifikasi")]}
@@ -731,7 +748,7 @@ function Payroll({
 								}
 							/>
 						)}
-						{allowed("approve") && r.state === "verified" && (
+						{allowed("approve") && independent && verified && r.verified_by!==user.id && r.state === "verified" && (
 							<Form
 								title="Setujui payroll"
 								fields={[notes("Catatan persetujuan")]}
@@ -740,7 +757,7 @@ function Payroll({
 								}
 							/>
 						)}
-						{allowed("approve") &&
+						{allowed("approve") && independent &&
 							["draft", "verified", "approved"].includes(text(r.state)) && (
 								<Form
 									title="Kembalikan payroll"
@@ -750,7 +767,7 @@ function Payroll({
 									}
 								/>
 							)}
-						{allowed("post") && r.state === "approved" && (
+						{allowed("post") && !selfLines.size && verified && r.state === "approved" && (
 							<details className="action-form">
 								<summary>Posting payroll</summary>
 								<div className="post-check">
@@ -940,11 +957,13 @@ function Finance({
 		"Rekening perusahaan",
 		options(data.banks, (r) => `${r.code} · ${r.name}`),
 	);
-	const liabilities = choose(
+	const ownItems=new Set(data.liabilities?.filter(x=>Number(x.is_self)).map(x=>x.id));
+ const ownLines=new Set(data.lines?.filter(l=>ownItems.has(l.open_item_id)).map(l=>l.id));
+ const liabilities = choose(
 		"itemId",
 		"Kewajiban",
 		options(
-			data.liabilities?.filter((x) => Number(x.outstanding_amount) > 0),
+			data.liabilities?.filter((x) => !ownItems.has(x.id) && Number(x.outstanding_amount) > 0),
 			(x) =>
 				`${x.source} · ${x.payee} · ${money(String(x.outstanding_amount))}`,
 		),
@@ -967,7 +986,7 @@ function Finance({
 		options(
 			voucherLines?.filter(
 				(l) =>
-					Number(l.amount) > Number(l.settled) &&
+					!ownLines.has(l.id) && Number(l.amount) > Number(l.settled) &&
 					data.vouchers?.find((x) => x.id === l.voucher_id)?.state ===
 						"approved" &&
 					!data.attempts?.some(
@@ -982,13 +1001,14 @@ function Finance({
 	);
 	const [voucherRows, setRows] = useState(1);
 	const bankTx = new URLSearchParams(location.search).get("bankTxId");
+ const settlement = new URLSearchParams(location.search).get("settlementId");
 	const optional = (f: Field): Field => ({ ...f, optional: true });
 	const attempt = choose(
 		"attemptId",
 		"Percobaan aktif",
 		options(
 			data.attempts?.filter((x) =>
-				["pending", "unknown"].includes(text(x.status)),
+				!ownLines.has(x.line_id) && ["pending", "unknown"].includes(text(x.status)),
 			),
 			(x) => `Percobaan ${x.id} · ${money(String(x.claimed))}`,
 		),
@@ -1135,7 +1155,8 @@ function Finance({
 						/>
 					</>
 				)}
-				{can("write") && (!period || data.liabilities.length > 0) && (
+				{ownItems.size>0 && <p className="form-note">Slip Anda tetap terlihat. Pembayaran gaji sendiri memerlukan petugas lain, sehingga tidak muncul dalam pilihan transaksi.</p>}
+    {can("write") && (!period || data.liabilities.length > 0) && (
 					<>
 						<Form
 							title="Ajukan voucher pembayaran"
@@ -1199,12 +1220,12 @@ function Finance({
 							save={(v) => {
 								const l = voucherLines?.find((x) => String(x.id) === v.lineId),
 									header = data.vouchers?.find((x) => x.id === l?.voucher_id);
-								const prior = data.attempts?.find((x) => x.line_id === l?.id);
+								const prior = Math.max(0, ...(data.attempts??[]).filter(x=>x.line_id===l?.id).map(x=>Number(x.id)));
 								return save(
 									`finance/payment-voucher-lines/${v.lineId}/execute`,
 									{},
 									Number(header?.version),
-									`payment-${v.lineId}-${prior?.id ?? 0}`,
+									`payment-${v.lineId}-${prior}`,
 								);
 							}}
 						/>
@@ -1221,7 +1242,7 @@ function Finance({
 									options(
 										data.vouchers?.filter(
 											(v) =>
-												v.state === "submitted" && v.created_by !== user.id,
+												v.state === "submitted" && v.created_by !== user.id && !Number(v.is_self),
 										),
 										(v) => text(v.reference),
 									),
@@ -1308,7 +1329,8 @@ function Finance({
 			/>
 			<Table
 				title="Hasil transfer per baris"
-				rows={data.attempts}
+				anchor={settlement?"rekonsiliasi":undefined}
+    rows={settlement ? data.attempts.filter(row=>String(row.settlement_id)===settlement) : data.attempts}
 				columns={[
 					["id", "Percobaan"],
 					["line_id", "Baris voucher"],
@@ -1318,12 +1340,12 @@ function Finance({
 					["journal_id", "Jurnal settlement"],
 				]}
 			/>
-			{bankTx && (
+			{(bankTx||settlement) && (
 				<a href="/workspace?view=finance">Lihat seluruh mutasi bank</a>
 			)}
 			{!period && (
 				<Table
-					anchor="rekonsiliasi"
+					anchor={settlement?undefined:"rekonsiliasi"}
 					title="Rekonsiliasi bank"
 					rows={
 						bankTx

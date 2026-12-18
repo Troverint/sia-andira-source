@@ -257,56 +257,6 @@ a.dash-line:hover strong {
 .workspace .dash-expand:hover {
 	background: var(--active);
 }
-.dash-card .dash-empty,
-.dash-breakdown p {
-	margin: 0;
-	padding: 16px 0;
-	font-size: var(--text-sm);
-	line-height: 1.55;
-	color: var(--muted);
-}
-.dash-breakdown {
-	padding-bottom: 10px;
-}
-.dash-bars {
-	display: flex;
-	overflow: hidden;
-	border-radius: 3px;
-	background: #eef2f0;
-	height: 12px;
-	margin: 0 0 12px;
-}
-.dash-part {
-	display: flex;
-	gap: 8px;
-	align-items: center;
-	min-height: 35px;
-	font-size: var(--text-sm);
-}
-.dash-part strong {
-	font-weight: 650;
-	margin-left: auto;
-	text-align: right;
-	overflow-wrap: anywhere;
-}
-.dash-part i {
-	width: 10px;
-	height: 10px;
-	border-radius: 2px;
-	flex: none;
-}
-.dash-bars i,
-.dash-part i {
-	background: var(--accent);
-}
-.dash-bars i:nth-child(2),
-.dash-part:nth-of-type(3) i {
-	background: #ce943f;
-}
-.dash-bars i:nth-child(3),
-.dash-part:nth-of-type(4) i {
-	background: #9fb8ab;
-}
 .dash-failure {
 	display: flex;
 	align-items: center;
@@ -444,4 +394,39 @@ a.dash-line:hover strong {
 	font-weight: 610;
 	min-height: 44px;
 	font-size: var(--text-sm);
+}
+
+.workspace :is(.dash-card,.pay-panel,.pay-metric,.pay-feature,.dash-flow) {
+ min-width:0;max-width:100%;overflow:hidden;box-sizing:border-box;
+}
+.workspace .dash-card .dash-empty {font-size:var(--text-sm);line-height:1.6;color:var(--muted);margin:16px 0}
+.andira-chart {
+ margin:16px 0; max-width:100%; box-sizing:border-box; min-width:0; display:flex;
+ flex-direction:column;gap:14px;font-size:var(--text-sm);font-variant-numeric:tabular-nums;
+}
+.andira-chart figcaption {width:100%;line-height:1.5;color:var(--muted);font-weight:520;overflow-wrap:anywhere}
+.chart-donut {align-items:center}
+.chart-donut > svg {width:min(100%,180px);height:auto;display:block}
+.andira-chart .chart-legend {margin:0;list-style:none;display:grid;grid-template-columns:minmax(0,1fr);padding:0;width:100%;gap:0}
+.andira-chart .chart-legend li,.chart-line {
+ min-width:0;padding:8px 0;display:flex;align-items:center;justify-content:space-between;
+ flex-wrap:wrap;gap:4px 12px;line-height:1.5
+}
+.workspace .andira-chart .chart-legend li {background:none;border:0;border-radius:0;box-shadow:none}
+.workspace .andira-chart .chart-legend li+li {border-top:1px solid var(--line)}
+.chart-legend li > span {min-width:0;display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.chart-legend svg {flex:none}
+.chart-legend strong,.chart-line strong {margin-left:auto;font-weight:660;white-space:nowrap;font-size:inherit}
+.chart-legend strong span {color:var(--muted);font-weight:500}
+.workspace .andira-chart .chart-legend li[data-active="true"] {color:var(--forest);background:var(--active)}
+.chart-horizontal .chart-line {padding:0;gap:6px}
+.chart-line svg {display:block;flex-basis:100%}
+.chart-plot {display:flex;justify-content:space-around;gap:6px;width:100%;min-width:0}
+.chart-column {flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center}
+.chart-column span {font-size:var(--text-xs);line-height:1.45;color:var(--muted);border-top:1px solid var(--outline);width:100%;padding-top:6px;overflow-wrap:anywhere}
+.chart-plot svg {display:block;min-width:0;max-width:60px}
+.chart-line:hover rect:last-child,.chart-plot svg:hover rect {fill:var(--forest)}
+@container(max-width:20rem){
+ .andira-chart .chart-legend strong,.chart-line strong {font-size:.78rem}
+ .chart-legend strong {max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:right}
 }

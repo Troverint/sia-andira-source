@@ -1,3 +1,4 @@
+import { jakartaToday } from "../../../../../shared/trade.ts";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "mariadb";
 import { body, id } from "../../core/foundation.ts";
@@ -99,12 +100,12 @@ export function salesRoutes(app: FastifyInstance, pool: Pool, createContract:Han
 						? "s.id,s.name,s.credit_limit"
 						: "s.*";
 				result[key] = await db.query(
-					`SELECT ${columns},d.reference FROM ${table} s JOIN sales_documents d ON d.id=s.id WHERE d.unit_code=? ORDER BY s.id DESC`,
+					`SELECT ${columns},d.reference,d.actor_id FROM ${table} s JOIN sales_documents d ON d.id=s.id WHERE d.unit_code=? ORDER BY s.id DESC`,
 					[a.unit],
 				);
 			}
 			result.invoices = await db.query(
-				"SELECT i.*,d.reference,o.outstanding_amount outstanding FROM sales_invoices i JOIN sales_documents d ON d.id=i.id JOIN open_items o ON o.id=i.open_item_id WHERE d.unit_code=? ORDER BY i.id DESC",
+				"SELECT i.*,d.reference,d.actor_id,o.outstanding_amount outstanding FROM sales_invoices i JOIN sales_documents d ON d.id=i.id JOIN open_items o ON o.id=i.open_item_id WHERE d.unit_code=? ORDER BY i.id DESC",
 				[a.unit],
 			);
 			for (const c of result.customers)
@@ -137,11 +138,19 @@ export function salesRoutes(app: FastifyInstance, pool: Pool, createContract:Han
                WHERE d.unit_code=? ORDER BY l.id DESC`,
 				[a.unit],
 			);
-			result.lots = await db.query(
-				`SELECT CAST(v.lot_id AS CHAR) id,v.lot,m.code item,g.code location,v.grade,v.free FROM (${availableSQL}) v JOIN master_records m ON m.id=v.item_id JOIN master_records g ON g.id=v.location_id WHERE v.unit_code=? AND v.free>0 AND v.day<=DATE(UTC_TIMESTAMP()+INTERVAL 7 HOUR) ORDER BY v.day,v.lot`,
+			const released = await db.query(
+				`SELECT CAST(v.lot_id AS CHAR) id,v.lot,m.code item,g.code location,v.grade,v.free,DATE_FORMAT(v.day,'%Y-%m-%d') release_day FROM (${availableSQL}) v JOIN master_records m ON m.id=v.item_id JOIN master_records g ON g.id=v.location_id WHERE v.unit_code=? AND v.free>0 ORDER BY v.day,v.lot`,
 				[a.unit],
 			);
-			result.proofs = await db.query(
+			// Preserve the dashboard as of today. A dated form may use a different open period.
+   const today=jakartaToday();
+   result.lots=released.filter((row:{release_day:string})=>row.release_day<=today);
+   result.scheduledLots=released.filter((row:{release_day:string})=>row.release_day>today);
+   result.depositsByDay=await db.query(
+    "SELECT f.order_id,DATE_FORMAT(d.day,'%Y-%m-%d') day,SUM(f.amount) deposit_paid FROM sales_funds f JOIN sales_documents d ON d.id=f.id WHERE d.unit_code=? AND f.kind='deposit' GROUP BY f.order_id,d.day",
+    [a.unit],
+   );
+   result.proofs = await db.query(
 				"SELECT z.*,d.reference,sj.reference shipment_reference,JSON_VALUE(d.details,\u0027$.evidence\u0027) evidence,JSON_VALUE(d.details,\u0027$.recipient\u0027) recipient FROM sales_delivery_evidence z JOIN sales_documents d ON d.id=z.id JOIN sales_documents sj ON sj.id=z.shipment_id WHERE d.unit_code=? ORDER BY z.id DESC",
 				[a.unit],
 			);
@@ -162,6 +171,7 @@ export function salesRoutes(app: FastifyInstance, pool: Pool, createContract:Han
 				);
 				if (selected) result.documents.push(selected);
 			}
+			result.openMonths = await db.query("SELECT month_key FROM accounting_periods WHERE closed=0 ORDER BY month_key");
 			return result;
 		}),
 	);

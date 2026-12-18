@@ -40,7 +40,7 @@ const token = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
 			"Set-Cookie",
 			"andira_session=" +
 				token +
-				"; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800",
+				"; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800" + (req.secure ? "; Secure" : ""),
 		);
 		return { ok: true };
 	});
@@ -79,7 +79,7 @@ const token = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
 		if (req.pagesClient) return { ok: true };
 		reply.header(
 			"Set-Cookie",
-			"andira_session=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0",
+			"andira_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0" + (req.secure ? "; Secure" : ""),
 		);
 		return { ok: true };
 	});

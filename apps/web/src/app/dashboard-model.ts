@@ -17,14 +17,21 @@ export type Line = {
 	href?: string;
 	attention?: boolean;
 };
-export type Segment = { label: string; value: string; size: number };
+export type Segment = { tick?:string; label:string; value:string; size:bigint };
+export type ChartData = {
+ label:string;
+ segments:Segment[];
+ kind:"donut"|"bar"|"trend";
+ unit?:"money"|"mass"|"count";
+ maximum?:bigint;
+};
 export type Panel = {
 	id?: string;
 	title: string;
 	link?: Route;
 	lines: Line[];
 	empty?: string;
-	breakdown?: { label: string; segments: Segment[] };
+	breakdown?: ChartData;
 	limit?: number;
 };
 export type Board = {
@@ -68,6 +75,11 @@ export const qty = (n: Row[string]) =>
 		.replace(/(,\d*?)0+$/, "$1")
 		.replace(/,$/, "");
 export const kg = (n: Row[string]) => qty(n) + " kg";
+export function monthName(value: unknown) {
+ const month=String(value);
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return month;
+ return new Date(month+"-01T00:00:00Z").toLocaleDateString("id-ID",{month:"long",year:"numeric",timeZone:"UTC"});
+}
 export const date = (v: unknown, full = false) =>
 	v
 		? new Date(
@@ -129,8 +141,10 @@ export const weight = (rows: Row[], key: string) =>
 export const part = (label: string, n: bigint): Segment => ({
 	label,
 	value: amount(fixed(n)),
-	size: Number(n),
+	size: n,
 });
+export const massPart=(label:string, grams:bigint):Segment=>({label,size:grams,value:kg(fixed(grams,3))});
+export const countPart=(label:string,count:number):Segment=>({label,size:BigInt(count),value:decimal(count)});
 export const read = (path: string) => api<Report>(path);
 export const rows = (path: string) => api<Row[]>(path);
 export const unique = (rs: Row[], key: string) =>
@@ -186,7 +200,8 @@ export const budgetPanel = (budgets: Row[]): Panel => {
 		link: register("purchase#anggaran"),
 		breakdown: selected.length
 			? {
-					label: latest + " · Pagu " + rupiah(selected, "ceiling"),
+					kind:"donut",unit:"money",
+     label: monthName(latest) + " · Pagu " + rupiah(selected, "ceiling"),
 					segments: [
 						part("Realisasi", used),
 						part("Komitmen", committed),

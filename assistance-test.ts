@@ -1,4 +1,9 @@
 // Replay a third synthetic batch only in memory. No requests hit the deployed demo.
+import {parseUnits,percentage} from "./apps/web/src/app/fixed.ts";
+import {batchMetrics} from "./apps/web/src/features/production/batch-metrics.ts";
+import {accessMode,allowedDestination,allowedTabs,menuFor,urlOf} from "./apps/web/src/app/role-pages.ts";
+import {suggestedDay,SHIFTS} from "./shared/trade.ts";
+import fixture from "./worker/fixture.json" with {type:"json"};
 import worker from "./dist/server/index.js";
 import { database } from "./mock-d1.mjs";
 import assert from "node:assert/strict";
@@ -103,3 +108,41 @@ assert(!(await post("hrga","support",undefined)).employees.find(r=>r.id===hired.
 await assert.rejects(post("hrga","support/contract",{...agreement,reference:"KTR-02"}),/nonaktif/);
 assert.equal((await post("hrd","support/records/"+a.id,undefined)).state,"Nonaktif");
 console.log("Recruitment, approval, quotas, contract dates, terms, deactivation and history OK");
+
+assert.equal(parseUnits("   27.51  "),2751n);
+assert.equal(parseUnits(" 0.005 ",3),5n);
+for(const value of [""," ","0.001","0.000","3.14.1","--1","1.",".001","4e3","0x10","1000000000000000000",null,Infinity,NaN])
+ assert.equal(parseUnits(value),null);
+assert.equal(percentage(0n,0n),"—");
+assert.equal(percentage(125n,1000n),"12,5%");
+assert.equal(percentage(2000n,2000n),"100%");
+assert.equal(suggestedDay(["2026-12"],"2026-12-16"),"2026-12-16");
+assert.equal(suggestedDay(["2026-12"],"2027-01-16"),"2026-12-31");
+assert.equal(suggestedDay(["2028-02"],"2028-03-01"),"2028-02-29");
+assert.equal(suggestedDay(["2027-01"],"2026-12-16"),"2027-01-01");
+assert.deepEqual(SHIFTS,["Shift 1","Shift 2","Shift 3"]);
+const metrics=(raw,oil,kernel)=>batchMetrics({shift_minutes:3,downtime:1},
+ [{item:"TBS",location:"GD01",quantity:raw},{item:"CPO",location:"ULANG",quantity:"100"},
+ {item:"OLI",location:"GD01",quantity:"500"}],oil,kernel);
+const bounds=metrics("900","225","45");
+assert.deepEqual([bounds.utilization,bounds.oer,bounds.ker,bounds.loss,bounds.warning],["100%","25%","5%","73%",""]);
+assert.match(metrics("900.001","200","50").warning,/Kapasitas/);
+assert.match(metrics("900","1000","0.001").warning,/melebihi berat/);
+assert.match(metrics("900","0","0").warning,/lebih dari nol/);
+assert.equal(metrics("900","999","1").warning,"");
+for(const [,,role] of fixture.users){
+ const rights=fixture.role_permissions.filter(r=>r[0]===role).map(r=>r[1]);
+ const tabs=allowedTabs(rights);
+ for(const {entries} of menuFor(role,tabs)){
+  for(const entry of entries){
+   const url=new URL(urlOf(entry),"https://preview.invalid");
+   assert.ok(allowedDestination(entry.view,url.searchParams,rights),role+" "+url);
+   if(role==="auditor"&&entry.view!=="profile")assert.equal(accessMode(entry,rights),"view",entry.label);
+  }
+ }
+ assert.equal(allowedDestination("unknown",new URLSearchParams(),rights),false);
+ assert.equal(allowedDestination("sales",new URLSearchParams(),rights),rights.includes("sales.read"));
+ assert.equal(allowedDestination("payroll",new URLSearchParams("runId=1"),rights),rights.includes("payroll.read"));
+ assert.equal(allowedDestination("purchase",new URLSearchParams("create=INV"),rights),rights.includes("post"));
+}
+console.log("Presisi, tanggal, neraca massa, kapasitas, menu dan tautan 15 peran OK");

@@ -1,3 +1,5 @@
+import { KG_PER_MINUTE } from "../../../../shared/trade";
+import { percentage } from "./fixed";
 import type { CellRow as Row } from "./workspace-api";
 import {
 	amount,
@@ -5,7 +7,7 @@ import {
 	budgetPanel,
 	date,
 	fixed,
-	kg,
+	kg, massPart,
 	line,
 	priorities,
 	qty,
@@ -218,9 +220,43 @@ export async function buying(warehouse: boolean): Promise<Board> {
 }
 
 export async function factory(inspector: boolean): Promise<Board> {
-	const { batches, outputs, pools, actions, tickets } =
+	const { batches, outputs, pools, actions, tickets, inputs } =
 		await read("production");
-	const quarantine = outputs.filter((r) => Number(r.remaining) > 0);
+	const worked=batches.filter(b=>b.state!=="draft");
+ const capacity=worked.reduce((n,b)=>n+BigInt(Number(b.shift_minutes)-Number(b.downtime))*KG_PER_MINUTE*1000n,0n);
+ const material=sum(worked,"raw_qty",3)+sum(inputs.filter(i=>i.location==="ULANG"),"qty",3);
+ const composition:Panel={
+  title:"Komposisi hasil",
+  lines:[],empty:"Belum ada batch yang diolah.",
+  breakdown:material>0n?{
+   kind:"donut", unit:"mass",
+   label:"TBS dan olah ulang · "+kg(fixed(material,3)),
+   segments:[
+    ...["CPO","PK"].map(key=>massPart(key,sum(outputs.filter(o=>o.item===key),"qty",3))),
+    massPart("Susut",material-sum(outputs,"qty",3))
+   ]
+  }:undefined
+ };
+ const utilization:Panel={
+  title:"Utilisasi kapasitas",
+  link:register("production#laporan-batch"),
+  lines:[], empty:"Belum ada batch yang diolah.",
+  breakdown:capacity>0n?{
+   kind:"bar",maximum:capacity,label:"30 ton/jam · "+worked.length+" batch setelah waktu henti",
+   segments:[massPart("Terpakai · "+percentage(material,capacity),material),massPart("Kapasitas efektif",capacity)]
+  }:undefined
+ };
+ const net=sum(tickets,"net_qty",3),deductions=sum(tickets,"deduction",3),
+  unripe=sum(tickets,"unripe_qty",3),accepted=sum(tickets,"accepted",3);
+ const quality:Panel={
+  title:"Mutu sortasi TBS",link:register("production#riwayat-produksi"),
+  lines:[],empty:"Belum ada tiket timbang.",
+  breakdown:net>0n?{kind:"donut",unit:"mass",label:"Netto dari "+tickets.length+" tiket timbang",
+   segments:[massPart("Diterima",accepted),massPart("Buah mentah",unripe),massPart("Potongan lain",deductions-unripe),
+   ...(net>accepted+deductions?[massPart("Sisa tiket ditolak",net-accepted-deductions)]:[])]
+  }:undefined
+ };
+ const quarantine = outputs.filter((r) => Number(r.remaining) > 0);
 	const decisions = actions.filter((r) => r.output_id != null);
 	const released = decisions.filter(
 		(r) => r.kind === "release" || r.kind === "downgrade",
@@ -318,8 +354,9 @@ export async function factory(inspector: boolean): Promise<Board> {
 			],
 			panels: [
 				quarantine.length ? q : history,
-				quarantine.length ? history : q,
-				t,
+				quality,
+    quarantine.length ? history : q,
+    t, utilization, composition,
 			],
 		};
 	const input = sum(batches, "raw_qty", 3);
@@ -390,16 +427,8 @@ export async function factory(inspector: boolean): Promise<Board> {
 					),
 				),
 			},
-			{
-				title: "Komposisi hasil",
-				lines: [],
-				breakdown: outputs.length
-					? {
-							label: "Total hasil " + weight(outputs, "qty"),
-							segments: products,
-						}
-					: undefined,
-			},
+			composition,
+   utilization,
 			{
 				title: "Persediaan milik perusahaan",
 				link: go("Buka stok", "stock"),
@@ -412,7 +441,7 @@ export async function factory(inspector: boolean): Promise<Board> {
 					),
 				),
 			},
-			q,
+			q, quality,
 		],
 	};
 }
@@ -488,6 +517,7 @@ export async function revenue(): Promise<Board> {
 			},
 			{
 				title: "Stok siap jual per lot QC",
+    breakdown:lots.length?{kind:"bar",label:"Stok bebas berdasarkan produk",segments:["CPO","PK"].map(item=>massPart(item,sum(lots.filter(r=>r.item===item),"free",3)))}:undefined,
 				link: go("Buka stok", "stock"),
 				lines: lots.map((r) =>
 					line(

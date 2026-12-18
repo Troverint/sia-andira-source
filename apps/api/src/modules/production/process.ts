@@ -1,3 +1,4 @@
+import { SHIFTS, KG_PER_MINUTE } from "../../../../../shared/trade.ts";
 import { checkLotDate, claimRawLot } from "./chronology.ts";
 import { lockPeriod } from "../m3/shared.ts";
 import { audit, fail, id, str, type Actor } from "../../core/foundation.ts";
@@ -132,6 +133,7 @@ export async function receive(db: DB, a: Actor, b: Input) {
 	);
 }
 function shiftTiming(b:Input) {
+ if(!SHIFTS.some(s=>s===b.shift)) fail(422,"Produksi → Pengolahan batch. Pilih Shift 1, Shift 2 atau Shift 3.");
  const minutes=Number(b.minutes),down=Number(b.downtime??0);
  if(!Number.isInteger(minutes)||minutes<1||minutes>1440)fail(422,"Durasi kerja harus 1–1.440 menit. Untuk 8 jam, isi 480.");
  if(!Number.isInteger(down)||down<0||down>=minutes)fail(422,"Waktu henti harus 0–"+(minutes-1)+" menit agar masih ada waktu kerja efektif.");
@@ -143,6 +145,7 @@ export async function createBatch(db: DB, a: Actor, b: Input) {
 		ref = reference(b.reference),
 		center = await master(db, a, b.centerId, "cost_center");
 	const {minutes,down,reason}=shiftTiming(b);
+	await lockPeriod(db,day);
 	const [found] = await db.query(
 		"SELECT * FROM payroll_batches WHERE unit_code=? AND reference=? FOR UPDATE",
 		[a.unit, ref],
@@ -266,7 +269,7 @@ export async function processBatch(db: DB, a: Actor, b: Input) {
 		}
 		if (
 			raw + rework === 0n ||
-			raw + rework > BigInt(d.shift_minutes - d.downtime) * 500000n
+			raw + rework > BigInt(d.shift_minutes - d.downtime) * KG_PER_MINUTE * 1000n
 		)
 			fail(422, "Masukan melampaui kapasitas 30.000 kg per jam atau kosong.");
 		const output = rows(b.outputs);

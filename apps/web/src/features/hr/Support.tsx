@@ -443,20 +443,20 @@ export function Support({
 							}}
 						/>
 					</label>
-					<div className="scroll">
-						<table>
+					<div className="scroll hr-register">
+						<table role="table" aria-label="Daftar dokumen SDM dan K3">
 							<thead>
 								<tr>
-									<th>Referensi</th>
-									<th>Nama atau kegiatan</th>
-									<th>Tanggal</th>
-									<th>Status</th>
+									<th scope="col">Referensi</th>
+									<th scope="col">Nama atau kegiatan</th>
+									<th scope="col">Tanggal</th>
+									<th scope="col">Status</th>
 								</tr>
 							</thead>
 							<tbody>
 								{filtered.slice(page * 25, page * 25 + 25).map((r) => (
 									<tr key={r.id}>
-										<td>
+										<td data-label="Referensi">
 											<button
 												type="button"
 												aria-pressed={r.id === selected}
@@ -470,9 +470,9 @@ export function Support({
 												<Reference value={r.reference} />
 											</button>
 										</td>
-										<td>{r.employee ?? r.title}{r.kind==="vacancy"&&<div>{capacity(r)}</div>}{r.kind==="candidate"&&<div>{vacancies.find(j=>j.id===r.parent_id)?.title}</div>}</td>
-										<td>{r.day}</td>
-										<td>
+										<td data-label="Nama atau kegiatan">{r.employee ?? r.title}{r.kind==="vacancy"&&<div>{capacity(r)}</div>}{r.kind==="candidate"&&<div>{vacancies.find(j=>j.id===r.parent_id)?.title}</div>}</td>
+										<td data-label="Tanggal">{r.day}</td>
+										<td data-label="Status">
 											<span className="state-pill">{r.state}</span>
 										</td>
 									</tr>

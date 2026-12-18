@@ -4,6 +4,7 @@ import { pagesOrigin } from "../shared/pages.ts";
 const salesOrigin="https://sia-andira.tantoon.my.id";
 const files = RELEASE_FILES;
 const mime = {
+	png: "image/png",
 	woff2: "font/woff2",
 	css: "text/css; charset=utf-8",
 	jpg: "image/jpeg",
@@ -115,6 +116,7 @@ const portal = {
 		)
 			return json({ message: "Akses ditolak." }, 403);
 		const req = {
+			secure: url.protocol === "https:",
 			salesPartner:pagesClient && request.headers.get("origin")===salesOrigin,
 			pagesClient,
 			method,
@@ -163,7 +165,7 @@ const portal = {
 			},
 		};
 		try {
-			if (path === "/api/v1/auth/login") await initialise(db);
+			if (path === "/api/v1/auth/login" || path === "/api/v1/demo/cycles") await initialise(db);
 			if (path === "/api/v1/demo/cycles")
 				return json({
 					data: (

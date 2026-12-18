@@ -7,6 +7,7 @@ import {
 	str,
 	type Actor,
 } from "../../core/foundation.ts";
+import { independentRecipient } from "./payroll-access.ts";
 import { checkBatchDate } from "../production/chronology.ts";
 import { cents, date, decimal, reference } from "../purchase/common.ts";
 import { checkAvailableLiability } from "./finance.ts";
@@ -44,12 +45,13 @@ async function submit(db: DB, a: Actor, run: number, b: Input) {
 	const amount = cents(b.amount, true),
 		tax = cents(b.withholding, true);
 	const [source] = await db.query(
-		`SELECT r.id,DATE_FORMAT(r.posting_date,'%Y-%m-%d') day,l.gross,l.withholding,al.amount
- FROM payroll_runs r JOIN payroll_lines l ON l.run_id=r.id JOIN payroll_allocations al ON al.line_id=l.id
+		`SELECT emp.user_id,r.id,DATE_FORMAT(r.posting_date,'%Y-%m-%d') day,l.gross,l.withholding,al.amount
+ FROM payroll_runs r JOIN payroll_lines l ON l.run_id=r.id JOIN employees emp ON emp.id=l.employee_id JOIN payroll_allocations al ON al.line_id=l.id
  WHERE r.unit_code=? AND r.id=? AND l.id=? AND al.sequence=? AND r.state='posted' FOR UPDATE`,
 		[a.unit, run, line, seq],
 	);
 	if (!source) fail(404, "Alokasi pada payroll terposting tidak ditemukan.");
+	independentRecipient(a,source.user_id);
 	const [old] = await db.query(
 		"SELECT *,DATE_FORMAT(posting_date,'%Y-%m-%d') day FROM payroll_corrections WHERE run_id=? AND reference=?",
 		[run, ref],
@@ -243,14 +245,18 @@ export function correctionRoutes(app: App, pool: Pool) {
 					const note = action === "reject" ? str(body(req).note, 150) : "";
 					if (action !== "reject") checkEmptyCommand(req.body);
 					const [c] = await db.query(
-						`SELECT c.*,DATE_FORMAT(c.posting_date,'%Y-%m-%d') day,e.id base_event,al.category,al.batch_id
-   FROM payroll_runs r JOIN payroll_corrections c ON c.run_id=r.id JOIN posting_events e ON e.payroll_id=r.id
+						`SELECT c.*,emp.user_id,DATE_FORMAT(c.posting_date,'%Y-%m-%d') day,e.id base_event,al.category,al.batch_id
+   FROM payroll_runs r JOIN payroll_corrections c ON c.run_id=r.id JOIN payroll_lines l ON l.id=c.line_id JOIN employees emp ON emp.id=l.employee_id JOIN posting_events e ON e.payroll_id=r.id
    JOIN payroll_allocations al ON al.line_id=c.line_id AND al.sequence=c.sequence
    WHERE r.unit_code=? AND c.id=? FOR UPDATE`,
 						[a.unit, key(req)],
 					);
 					if (!c) fail(404, "Koreksi payroll tidak ditemukan.");
-					if (action === "post") return post(db, a, c);
+					independentRecipient(a,c.user_id);
+					if ((action==="approve" && c.state==="verified" || action==="post" && c.state==="approved")
+       && (c.verified_by==null || c.verified_by===c.created_by))
+     fail(409,"Verifikasi koreksi tidak lengkap. Minta Manajemen menolak koreksi agar HRD mengajukan ulang.");
+     if (action === "post") return post(db, a, c);
 					if (
 						c.created_by === a.id ||
 						(action === "approve" && c.verified_by === a.id)

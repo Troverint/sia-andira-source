@@ -70,8 +70,8 @@
   "produksi": [
     [
       "Pengolahan batch",
-      "Lot bahan bersaldo, jumlah, durasi kerja dan hasil olah.",
-      "Buka batch, catat pemakaian, waktu henti dan hasil CPO serta PK.",
+      "Pilih lot tandan buah segar (TBS) yang masih bersaldo. Siapkan jumlah, durasi kerja dan hasil olah.",
+      "Buka batch, catat pemakaian, waktu henti, minyak sawit mentah (CPO) dan inti sawit (PK). Rendemen menunjukkan berapa persen berat TBS menjadi masing-masing hasil.",
       "Bahan terpakai dan hasil masuk karantina untuk diuji QC."
     ],
     [
@@ -153,7 +153,7 @@
       "Piutang berkurang sesuai alokasi. Jangan catat uang muka lagi sebagai penerimaan baru."
     ],
     [
-      "Payroll dan riwayat",
+      "Verifikasi payroll",
       "Komponen gaji dan rekap dari HRD.",
       "Verifikasi perhitungan atau kembalikan untuk perbaikan.",
       "Manajemen meninjau pengajuan yang sudah diverifikasi."

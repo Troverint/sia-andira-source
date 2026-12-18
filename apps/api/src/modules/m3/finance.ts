@@ -1,3 +1,4 @@
+import { independentRecipient, voucherContainsOwnSalary } from "./payroll-access.ts";
 import type { Pool } from "mariadb";
 import {
 	audit,
@@ -43,10 +44,16 @@ export async function bank(db: DB, a: Actor, key: number) {
 }
 async function lineContext(db: DB, a: Actor, line: number) {
 	const [p] = await db.query(
-		"SELECT l.*,v.bank_id,v.state,v.version FROM payment_lines l JOIN payment_vouchers v ON v.id=l.voucher_id WHERE l.id=? AND v.unit_code=? FOR UPDATE",
+		`SELECT l.*,v.bank_id,v.state,v.version,emp.user_id AS recipient FROM payment_lines l
+    JOIN payment_vouchers v ON v.id=l.voucher_id JOIN open_items o ON o.id=l.open_item_id
+    JOIN posting_events ev ON ev.id=o.event_id
+    LEFT JOIN payroll_lines slip ON slip.run_id=ev.payroll_id AND slip.id=o.source_line AND o.kind='SALARY'
+    LEFT JOIN employees emp ON emp.id=slip.employee_id
+    WHERE l.id=? AND v.unit_code=? FOR UPDATE`,
 		[line, a.unit],
 	);
 	if (!p) fail(404, "Baris voucher tidak ditemukan.");
+	independentRecipient(a,p.recipient);
 	return p;
 }
 async function openItem(db: DB, a: Actor, id: number) {
@@ -455,15 +462,17 @@ export function financeRoutes(app: App, pool: Pool) {
 			);
 			const liabilities = await db.query(
 				`SELECT o.id,o.kind,o.original_amount,o.adjustment_amount,o.outstanding_amount,COALESCE(p.reference,CONCAT('Payroll ',r.month_key,' ',r.kind)) source,p.vendor_id,l.employee_id,
+    CASE WHEN o.kind='SALARY' AND emp.user_id=? THEN 1 ELSE 0 END is_self,
     CASE o.kind WHEN 'AP' THEN m.name WHEN 'SALARY' THEN emp.name ELSE 'Penerima setoran potongan' END payee,p.id purchase_id,r.id payroll_id
    FROM open_items o JOIN posting_events e ON e.id=o.event_id LEFT JOIN purchase_documents p ON p.id=e.purchase_id LEFT JOIN master_records m ON m.id=p.vendor_id
    LEFT JOIN payroll_runs r ON r.id=e.payroll_id LEFT JOIN payroll_lines l ON l.id=o.source_line AND l.run_id=r.id LEFT JOIN employees emp ON emp.id=l.employee_id
    WHERE o.unit_code=? AND o.kind IN('AP','SALARY','DEDUCTION') AND (p.id IS NOT NULL OR r.id IS NOT NULL) ORDER BY o.id DESC`,
-				[a.unit],
+				[a.id, a.unit],
 			);
 			const vouchers = await db.query(
-				"SELECT id,reference,state,version,bank_id,created_by FROM payment_vouchers WHERE unit_code=? ORDER BY id DESC",
-				[a.unit],
+				`SELECT v.id,v.reference,v.state,v.version,v.bank_id,v.created_by,
+       ${voucherContainsOwnSalary} AS is_self FROM payment_vouchers v WHERE v.unit_code=? ORDER BY v.id DESC`,
+    [a.id,a.unit],
 			);
 			const lines = await db.query(
 				`SELECT l.id,l.voucher_id,l.open_item_id,l.payee,l.amount,l.settled,CONCAT('••••',RIGHT(l.destination,4)) destination FROM payment_lines l JOIN payment_vouchers v ON v.id=l.voucher_id WHERE v.unit_code=? ORDER BY l.id`,
@@ -487,8 +496,8 @@ export function financeRoutes(app: App, pool: Pool) {
 				[a.unit],
 			);
 			const employees = await db.query(
-				"SELECT id,name,number FROM employees WHERE unit_code=? ORDER BY number",
-				[a.unit],
+				"SELECT id,name,number FROM employees WHERE unit_code=? AND (user_id IS NULL OR user_id<>?) ORDER BY number",
+				[a.unit,a.id],
 			);
 			return {
 				banks,
@@ -538,10 +547,11 @@ export function financeRoutes(app: App, pool: Pool) {
 				payee = m.name;
 			} else if (kind === "SALARY") {
 				const [e] = await db.query(
-					"SELECT id,name FROM employees WHERE id=? AND unit_code=?",
+					"SELECT id,name,user_id FROM employees WHERE id=? AND unit_code=?",
 					[id(b.employeeId), a.unit],
 				);
 				if (!e) fail(404, "Karyawan tidak ditemukan.");
+				independentRecipient(a,e.user_id);
 				employee = e.id;
 				payee = e.name;
 			} else payee = str(b.payee);
@@ -568,10 +578,11 @@ export function financeRoutes(app: App, pool: Pool) {
 				if (amount > cents(item.outstanding_amount, true))
 					fail(409, "Jumlah melebihi sisa kewajiban.");
 				const [source] = await db.query(
-					`SELECT p.vendor_id,l.employee_id FROM posting_events e LEFT JOIN purchase_documents p ON p.id=e.purchase_id LEFT JOIN master_records m ON m.id=p.vendor_id
+					`SELECT p.vendor_id,l.employee_id,emp.user_id FROM posting_events e LEFT JOIN purchase_documents p ON p.id=e.purchase_id LEFT JOIN master_records m ON m.id=p.vendor_id
      LEFT JOIN payroll_lines l ON l.run_id=e.payroll_id AND l.id=? LEFT JOIN employees emp ON emp.id=l.employee_id WHERE e.id=?`,
 					[item.source_line, item.event_id],
 				);
+				if(item.kind==="SALARY")independentRecipient(a,source?.user_id);
 				const [target] = await db.query(
 					"SELECT * FROM payment_destinations WHERE id=? AND unit_code=? AND kind=?",
 					[id(l.destinationId), a.unit, item.kind],
@@ -600,10 +611,12 @@ export function financeRoutes(app: App, pool: Pool) {
 	app.post("/finance/payment-vouchers/:id/approve", (req) =>
 		run(req, "finance.approve", async (db, a) => {
 			const [v] = await db.query(
-				"SELECT id,created_by,state,version FROM payment_vouchers WHERE unit_code=? AND id=? FOR UPDATE",
-				[a.unit, key(req)],
+				`SELECT v.id,v.created_by,v.state,v.version,${voucherContainsOwnSalary} AS is_self
+       FROM payment_vouchers v WHERE v.unit_code=? AND v.id=? FOR UPDATE`,
+    [a.id,a.unit,key(req)],
 			);
 			if (!v) fail(404, "Voucher tidak ditemukan.");
+			if(Number(v.is_self))fail(403,"Anda penerima gaji dalam voucher ini. Minta Manajemen lain meninjau voucher pembayaran.");
 			if (v.version !== version(req)) fail(412, "Versi voucher berubah.");
 			if (v.state !== "submitted" || v.created_by === a.id)
 				fail(409, "Voucher memerlukan persetujuan pengguna lain.");

@@ -4,7 +4,7 @@ import {ErrorHelp} from "./ErrorHelp";
 import { ReferenceProvider, Reference } from "./References";
 import { Loading } from "./Loading";
 import { UnitOverview } from "./UnitOverview";
-import { pageFor } from "./role-pages";
+import { pageFor, allowedTabs, allowedDestination } from "./role-pages";
 import { focusSection, journalLink } from "./destinations";
 import { TransactionTable } from "./TransactionTable";
 import { ListScope, clearListState } from "./list-state";
@@ -39,7 +39,7 @@ import { Support } from "../features/hr/Support";
 import { Profile } from "../features/profile/Profile";
 import { PayrollDashboard } from "../features/m3/PayrollDashboard";
 import { Reports } from "../features/reporting/Reports";
-import { workflows, canRead } from "../../../../shared/hr-workflows";
+
 import { Sales } from "../features/sales/Sales";
 import { Production } from "../features/production/Production";
 import { M3Operations } from "../features/m3/Operations";
@@ -103,27 +103,11 @@ function Grid({
 				return String(r[key] ?? "—");
 			}}
 			cell={(r, key, value) =>
-				key === "document_id" ? <a href={journalLink(r)}>{value}</a> : undefined
+				key === "document_id" && journalLink(r) ? <a href={journalLink(r)}>{value}</a> : undefined
 			}
 		/>
 	);
 }
-const tabs: Record<string, string> = {
-	hr: "SDM",
-	payroll: "Payroll",
-	finance: "Finance",
-	production: "Produksi",
-	sales: "Penjualan",
-	support: "SDM dan K3",
-	reports: "Laporan dan ekspor",
-	profile: "Profil dan tugas",
-	purchase: "Pengadaan",
-	documents: "Dokumen",
-	masters: "Master data",
-	stock: "Stok",
-	ledger: "Buku besar",
-	periods: "Periode",
-};
 function DocForm({
 	masters,
 	detail,
@@ -431,6 +415,8 @@ export function Workspace() {
 		[revision, setRevision] = useState(0);
 	const payrollHome = user?.role === "hrd" || user?.role === "finance";
 	const tab = doc ? "documents" : (params.get("view") ?? "dashboard");
+ const items = user ? allowedTabs(user.permissions) : {};
+ const allowed = !!user && allowedDestination(tab,params,user.permissions);
 	useEffect(() => {
 		let live = true;
 		api<User>("auth/me")
@@ -449,7 +435,7 @@ export function Workspace() {
 	}, []);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: revision reloads server data after a successful mutation.
 	useEffect(() => {
-		if (!user) return;
+		if (!user || !allowed) return;
 		let live = true;
 		setModel(undefined);
 		loadModel(tab, doc, user)
@@ -465,7 +451,7 @@ export function Workspace() {
 		return () => {
 			live = false;
 		};
-	}, [user, tab, doc, revision]);
+	}, [user, tab, doc, revision, allowed]);
 	const run: Run = async (task, success) => {
 		if (busy) return;
 		setBusy(true);
@@ -525,35 +511,8 @@ export function Workspace() {
 				? "Jenis master · " +
 					(Object.hasOwn(labels, category) ? labels[category] : category)
 				: "";
-	const title = doc
-		? (d?.number ?? "Detail dokumen")
-		: tab === "dashboard"
-			? "Dashboard " + pageFor(user?.role ?? "").name
-			: (tabs[tab] ?? "Buku besar");
-	const items = user
-		? Object.fromEntries(
-				Object.entries(tabs)
-					.filter(
-						([key]) =>
-							has("read") || ["support", "reports", "profile"].includes(key),
-					)
-					.filter(([k]) =>
-						k === "support"
-							? Object.values(workflows).some((f) =>
-									canRead(f, user.permissions),
-								)
-							: k === "sales"
-								? has("sales.read")
-								: k === "hr"
-									? has("hr.read")
-									: k === "payroll"
-										? has("payroll.read") || has("payroll.batch")
-										: k === "finance"
-											? has("finance.read")
-											: true,
-					),
-			)
-		: {};
+ const title = !allowed ? "Akses terbatas" : doc ? (d?.number ?? "Detail dokumen")
+   : tab==="dashboard" ? "Dashboard "+pageFor(user?.role??"").name : items[tab];
 	return (
 		<ReferenceProvider>
 			<div className={user ? "portal-frame" : "auth-frame"}>
@@ -562,7 +521,7 @@ export function Workspace() {
 				</a>
 				{user && (
 					<>
-						<Sidebar items={items} active={active} role={user.role} />
+						<Sidebar permissions={user.permissions} items={items} active={active} role={user.role} />
 						<SessionBar
 							user={user}
 							active={title}
@@ -609,9 +568,15 @@ export function Workspace() {
 								})
 							}
 						/>
-					) : (
-						<>
-							<div className="page-title">
+					) : !allowed ? (
+      <section className="access-denied">
+       <h1>Akses terbatas</h1>
+       <p>Peran {pageFor(user.role).name} di unit {user.unit} tidak memiliki akses ke halaman ini. Pilih menu yang tersedia atau periksa peran dan unit aktif.</p>
+       <a href="/workspace">Kembali ke dashboard</a>
+      </section>
+     ) : (
+      <>
+       <div className="page-title">
 								{params.get("from") === "reports" && (
 									<a href="/workspace?view=reports">Kembali ke laporan</a>
 								)}

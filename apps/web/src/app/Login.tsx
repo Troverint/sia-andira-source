@@ -54,7 +54,7 @@ const accounts: Record<DemoRole, Account> = {
 	},
 	sales: {
 		title: "Sales",
-		task: "Pesanan, pengiriman, dan invoice",
+		task: "Kontrak, penawaran, dan pesanan",
 		cycles: ["Pendapatan"],
 	},
 	treasury: {
@@ -197,7 +197,7 @@ function DemoPicker({
 				<Icon name="support" />
 				{shared
 					? "Simulasi pendidikan independen, bukan situs resmi perusahaan. Perubahan terlihat oleh peserta lain."
-					: "Sandi demo disiapkan otomatis. Perubahan data tersimpan di server lokal."}
+					: "Pilih kartu lalu tekan Masuk. Perubahan data tersimpan di server lokal."}
 			</p>
 			<details className="demo-tour">
 				<summary>

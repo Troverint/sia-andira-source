@@ -16,7 +16,11 @@ async function api(path, body, expect = 200, headers = {}) {
 		{ DB },
 	);
 	const next = r.headers.get("set-cookie");
-	if (next) cookie = next.split(";")[0];
+	if (next) {
+  assert.match(next,/; Secure(?:;|$)/);
+  assert.match(next,/; HttpOnly/);
+  cookie=next.split(";")[0];
+ }
 	count++;
 	const data = await r.json();
 	if (r.status !== expect) {
@@ -25,7 +29,13 @@ async function api(path, body, expect = 200, headers = {}) {
 	}
 	return data;
 }
+const cycles=await api("demo/cycles");
+assert.deepEqual(cycles.data.map(c=>c.code).sort(),["hr","production","purchase","sales"]);
+await api("demo/cycles");
+assert.equal(DB.db.prepare("SELECT COUNT(*) n FROM users WHERE password_hash IS NULL").get().n,15);
 const roles = (await api("auth/demo-accounts")).roles;
+await api("auth/login",{},403);
+await api("auth/login",{demoRole:"admin",password:"unexpected"},403);
 assert.equal(roles.length, 15);
 await api("auth/me", undefined, 401);
 await api("auth/login", { demoRole: "not_a_role" }, 403);
@@ -36,7 +46,14 @@ for (const demoRole of roles) {
 	assert.equal(me.unit, "PKS");
 	await api("profile");
 	if (demoRole === "akuntansi") {
+  assert.ok(me.assignments.some(r=>r.role==="akuntansi"&&r.unit==="KEBUN"));
+  await api("auth/active-role",{role:demoRole,unit:"KEBUN"});
+  assert.ok((await api("auth/me")).permissions.includes("period"));
+  await api("accounting/periods");
+  await api("auth/active-role",{role:demoRole,unit:"PKS"});
 		const lines = await api("accounting/journals");
+  assert.ok(lines.every(line=>!line.settlement_id && !line.bank_tx_id));
+  assert.ok(lines.every(line=>Object.hasOwn(line,"settlement_id")&&Object.hasOwn(line,"correction_run_id")));
 		assert.ok(
 			lines.every(
 				(row) =>
@@ -44,7 +61,18 @@ for (const demoRole of roles) {
 			),
 		);
 	}
-	if (demoRole === "finance") {
+	if(demoRole==="auditor"){
+  const journals=await api("accounting/journals");
+  const records=(await api("finance")).attempts;
+  assert.ok(journals.some(line=>line.settlement_id && records.some(row=>row.settlement_id===line.settlement_id&&row.journal_id===line.id)));
+ }
+ if (demoRole==="sales"){
+  await api("payroll",undefined,403);
+  const report=await api("sales");
+  assert.ok(report.orders.length && report.orders.every(order=>order.actor_id>0));
+  assert.ok(report.openMonths.some(m=>m.month_key==="2026-12"));
+ }
+ if (demoRole === "finance") {
 		const report = await api("sales/reports?asOf=2026-12-31");
 		assert.equal(
 			report.aging.reduce((n, r) => n + Number(r.outstanding), 0),

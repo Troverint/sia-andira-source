@@ -1,11 +1,13 @@
 import { CodeSwitch } from "./References";
+declare const __ANDIRA_LEAF__: string;
 declare const __ANDIRA_API_ORIGIN__: string;
 import { useEffect, useRef, useState } from "react";
-import { menuFor, urlOf } from "./role-pages";
+import { menuFor, urlOf, accessMode, pageFor } from "./role-pages";
 import type { User } from "./workspace-api";
 
 const paths: Record<string, string> = {
 	login: "M14 4h6v16h-6M3 12h12M10 7l5 5-5 5",
+	pencil: "m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1z M14 6l4 4",
 	eye: "M2 12s3.4-7 10-7 10 7 10 7-3.4 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
 	eyeOff:
 		"M3 3l18 18M9.3 5.4A12 12 0 0 1 12 5c6.6 0 10 7 10 7a20 20 0 0 1-3.4 4.3M6.2 6.2A19 19 0 0 0 2 12s3.4 7 10 7a10 10 0 0 0 5.8-1.8M10 10a3 3 0 0 0 4 4",
@@ -85,6 +87,9 @@ export function PortalBrand({
 					: "Andira Agro, beranda"
 			}
 		>
+			{typeof __ANDIRA_LEAF__ !== "undefined" && __ANDIRA_LEAF__ ? (
+    <img src={__ANDIRA_LEAF__} alt="" className="andira-leaf" width={60} height={35} />
+   ) : (
 			<svg
 				aria-hidden="true"
 				viewBox="0 0 40 40"
@@ -98,6 +103,7 @@ export function PortalBrand({
 				/>
 				<path fill="#55A37D" d="m25 34 7-14 7 14z" />
 			</svg>
+   )}
 			<span>
 				{children ?? (
 					<>
@@ -109,12 +115,27 @@ export function PortalBrand({
 		</a>
 	);
 }
+function PermissionIcon({edit}:{edit:boolean}){
+ const label=edit?"Dapat input / ubah":"Hanya lihat";
+ return <span className="role-mode" title={label} aria-hidden="true">
+  <Icon name={edit?"pencil":"eye"}/>
+ </span>;
+}
+function AccessLegend(){
+ return <div className="access-legend">
+  <span><Icon name="pencil"/>Input / Ubah</span>
+  <span><Icon name="eye"/>Hanya Lihat</span>
+ </div>;
+}
+
 export function Sidebar({
+ permissions,
 	items,
 	active,
 	role,
 }: {
-	items: Record<string, string>;
+	permissions: string[];
+ items: Record<string, string>;
 	active: string;
 	role: string;
 }) {
@@ -165,8 +186,15 @@ export function Sidebar({
 		wide.addEventListener("change", closeWide);
 		return () => wide.removeEventListener("change", closeWide);
 	}, [expanded]);
+ const [tip,setTip]=useState<{label:string;top:number}|null>(null);
+ function showTip(target:HTMLAnchorElement) {
+  if(!compact||expanded)return;
+  const rect=target.getBoundingClientRect();
+  setTip({label:target.title,top:Math.max(42,Math.min(innerHeight-42,rect.top+rect.height/2))});
+ }
 	const nav = (
-		<nav id="portal-navigation" aria-label="Ruang kerja">
+		<nav id="portal-navigation" aria-label="Ruang kerja"
+     onScroll={()=>setTip(null)} onKeyDown={e=>{if(e.key==="Escape")setTip(null)}}>
 			{allGroups.map((g) => {
 				const visible = g.entries.filter(
 					(entry) =>
@@ -175,10 +203,18 @@ export function Sidebar({
 						items[entry.view],
 				);
 				if (!visible.length) return null;
-				const links = visible.map((entry) => (
+				const links = visible.map((entry) => {
+     const edit=accessMode(entry,permissions)==="edit";
+     const hint=edit?"Dapat input / ubah":"Hanya lihat";
+     return (
 					<a
 						key={urlOf(entry)}
-						title={entry.label}
+						title={entry.label+" · "+hint}
+      onFocus={event=>showTip(event.currentTarget)}
+      onBlur={()=>setTip(null)}
+      onMouseEnter={event=>showTip(event.currentTarget)}
+      onMouseLeave={()=>setTip(null)}
+      aria-description={hint}
 						aria-label={entry.label}
 						href={urlOf(entry)}
 						onClick={(e) => {
@@ -197,8 +233,9 @@ export function Sidebar({
 					>
 						<Icon name={entry.icon ?? entry.view} />
 						<span>{entry.label}</span>
-					</a>
-				));
+      <PermissionIcon edit={edit} />
+     </a>
+    );});
 				if (g.title === "Modul lainnya" && (!compact || expanded))
 					return (
 						<details
@@ -230,7 +267,7 @@ export function Sidebar({
 					aria-label="Panduan pengguna (tab baru)"
 				>
 					<Icon name="support" />
-					<span>Panduan pengguna</span>
+					<span>Panduan pengguna</span><PermissionIcon edit={false}/>
 				</a>
 				{(!compact || expanded) && <CodeSwitch />}
 			</div>
@@ -239,6 +276,7 @@ export function Sidebar({
 	const sizeLabel = compact ? "Perluas navigasi" : "Ringkas navigasi";
 	return (
 		<aside className="portal-sidebar" data-compact={compact}>
+    {compact&&!expanded&&tip&&<div className="side-tip" aria-hidden="true" style={{top:tip.top}}>{tip.label}</div>}
 			<div className="side-brand">
 				<button
 					type="button"
@@ -277,8 +315,7 @@ export function Sidebar({
 						<PortalBrand workspace />
 						<button
 							type="button"
-							aria-label="Menu"
-							aria-description="Tutup menu"
+							aria-label="Tutup menu"
 							aria-expanded="true"
 							aria-controls="portal-navigation"
 							title="Tutup menu"
@@ -288,13 +325,15 @@ export function Sidebar({
 						</button>
 					</div>
 					{nav}
+     <AccessLegend/>
 				</dialog>
 			) : (
 				nav
 			)}
-			<button
-				type="button"
-				className="side-resize"
+   <AccessLegend/>
+   <button
+    type="button"
+    className="side-resize"
 				aria-expanded={!compact}
 				aria-controls="portal-navigation"
 				title={sizeLabel}
@@ -330,6 +369,7 @@ export function SessionBar({
 	onChange: (value: string) => void;
 	onExit: () => void;
 }) {
+ const confirmExit=useRef<HTMLDialogElement>(null);
 	return (
 		<div className="session-bar">
 			<div className="crumb">
@@ -369,11 +409,20 @@ export function SessionBar({
 					title="Keluar"
 					aria-label="Keluar"
 					type="button"
-					onClick={onExit}
+					onClick={()=>confirmExit.current?.showModal()}
 					disabled={disabled}
 				>
 					<Icon name="exit" />
-				</button>
+    </button>
+    <dialog ref={confirmExit} className="confirm-exit" aria-labelledby="confirm-exit-title" aria-describedby="confirm-account confirm-warning">
+     <h2 id="confirm-exit-title">Keluar dari SIA Andira?</h2>
+     <p id="confirm-account">{user.name} · {pageFor(user.role).name} · {user.unit}</p>
+     <p id="confirm-warning">Isian yang belum disimpan akan hilang.</p>
+     <div>
+      <button type="button" autoFocus onClick={()=>confirmExit.current?.close()}>Batal</button>
+      <button type="button" disabled={disabled} onClick={()=>{confirmExit.current?.close();onExit()}}>Ya, Keluar</button>
+     </div>
+    </dialog>
 			</div>
 		</div>
 	);
