@@ -24,9 +24,9 @@ import {
 
 async function checkChronology(db: DB, line: number, day: string) {
 	const [later] = await db.query(
-		`SELECT 1 FROM payroll_corrections WHERE line_id=? AND state='posted' AND posting_date>?
- UNION ALL SELECT 1 FROM payment_settlements s JOIN open_items o ON o.id=s.open_item_id
- JOIN bank_transactions b ON b.id=s.bank_tx_id WHERE o.source_line=? AND o.kind IN ('SALARY','DEDUCTION') AND COALESCE(s.posting_date,b.posting_date)>? LIMIT 1`,
+		`SELECT 1 FROM koreksi_penggajian WHERE line_id=? AND state='posted' AND posting_date>?
+ UNION ALL SELECT 1 FROM pembayaran s JOIN utang_piutang o ON o.id=s.open_item_id
+ JOIN mutasi_bank b ON b.id=s.bank_tx_id WHERE o.source_line=? AND o.kind IN ('SALARY','DEDUCTION') AND COALESCE(s.posting_date,b.posting_date)>? LIMIT 1`,
 		[line, day, line, day],
 	);
 	if (later)
@@ -46,14 +46,14 @@ async function submit(db: DB, a: Actor, run: number, b: Input) {
 		tax = cents(b.withholding, true);
 	const [source] = await db.query(
 		`SELECT emp.user_id,r.id,DATE_FORMAT(r.posting_date,'%Y-%m-%d') day,l.gross,l.withholding,al.amount
- FROM payroll_runs r JOIN payroll_lines l ON l.run_id=r.id JOIN employees emp ON emp.id=l.employee_id JOIN payroll_allocations al ON al.line_id=l.id
+ FROM penggajian r JOIN rincian_penggajian l ON l.run_id=r.id JOIN karyawan emp ON emp.id=l.employee_id JOIN alokasi_biaya_tk al ON al.line_id=l.id
  WHERE r.unit_code=? AND r.id=? AND l.id=? AND al.sequence=? AND r.state='posted' FOR UPDATE`,
 		[a.unit, run, line, seq],
 	);
 	if (!source) fail(404, "Alokasi pada payroll terposting tidak ditemukan.");
 	independentRecipient(a,source.user_id);
 	const [old] = await db.query(
-		"SELECT *,DATE_FORMAT(posting_date,'%Y-%m-%d') day FROM payroll_corrections WHERE run_id=? AND reference=?",
+		"SELECT *,DATE_FORMAT(posting_date,'%Y-%m-%d') day FROM koreksi_penggajian WHERE run_id=? AND reference=?",
 		[run, ref],
 	);
 	if (old) {
@@ -72,7 +72,7 @@ async function submit(db: DB, a: Actor, run: number, b: Input) {
 	if (day < source.day) fail(422, "Tanggal koreksi mendahului payroll asal.");
 	await checkChronology(db, line, day);
 	const [pending] = await db.query(
-		"SELECT id FROM payroll_corrections WHERE line_id=? AND state IN ('submitted','verified','approved') LIMIT 1",
+		"SELECT id FROM koreksi_penggajian WHERE line_id=? AND state IN ('submitted','verified','approved') LIMIT 1",
 		[line],
 	);
 	if (pending)
@@ -80,7 +80,7 @@ async function submit(db: DB, a: Actor, run: number, b: Input) {
 	const [base] = await db.query(
 		`SELECT CAST(? AS DECIMAL(18,2))+COALESCE(SUM(IF(sequence=?,cost_delta,0)),0) amount,
  CAST(? AS DECIMAL(18,2))+COALESCE(SUM(cost_delta),0) gross,
- CAST(? AS DECIMAL(18,2))+COALESCE(SUM(tax_delta),0) withholding FROM payroll_corrections WHERE line_id=? AND state='posted'`,
+ CAST(? AS DECIMAL(18,2))+COALESCE(SUM(tax_delta),0) withholding FROM koreksi_penggajian WHERE line_id=? AND state='posted'`,
 		[source.amount, seq, source.gross, source.withholding, line],
 	);
 	const gross = cents(base.gross, true) + amount - cents(base.amount, true);
@@ -92,7 +92,7 @@ async function submit(db: DB, a: Actor, run: number, b: Input) {
 	if (base.amount === decimal(amount) && base.withholding === decimal(tax))
 		fail(409, "Tidak ada selisih terhadap slip terkini.");
 	const result = await db.query(
-		`INSERT INTO payroll_corrections(run_id,line_id,sequence,reference,posting_date,reason,before_amount,after_amount,before_withholding,after_withholding,created_by)
+		`INSERT INTO koreksi_penggajian(run_id,line_id,sequence,reference,posting_date,reason,before_amount,after_amount,before_withholding,after_withholding,created_by)
  VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
 		[
 			run,
@@ -126,7 +126,7 @@ async function adjust(db: DB, item: Liability, delta: bigint) {
 	if (!delta) return;
 	if (delta < 0n) await checkAvailableLiability(db, item, -delta);
 	await db.query(
-		"UPDATE open_items SET adjustment_amount=adjustment_amount+CAST(? AS DECIMAL(18,2)),outstanding_amount=outstanding_amount+CAST(? AS DECIMAL(18,2)) WHERE id=?",
+		"UPDATE utang_piutang SET adjustment_amount=adjustment_amount+CAST(? AS DECIMAL(18,2)),outstanding_amount=outstanding_amount+CAST(? AS DECIMAL(18,2)) WHERE id=?",
 		[decimal(delta), decimal(delta), item.id],
 	);
 }
@@ -147,14 +147,14 @@ interface Correction {
 }
 async function post(db: DB, a: Actor, c: Correction) {
 	const [seen] = await db.query(
-		"SELECT e.id eventId,j.id journalId FROM posting_events e JOIN journal_entries j ON j.event_id=e.id WHERE e.correction_id=?",
+		"SELECT e.id eventId,j.id journalId FROM pencatatan_transaksi e JOIN jurnal j ON j.event_id=e.id WHERE e.correction_id=?",
 		[c.id],
 	);
 	if (seen) return seen;
 	if (c.state !== "approved") fail(409, "Koreksi belum disetujui.");
 	await lockPeriod(db, c.day);
 	const items: Liability[] = await db.query(
-		"SELECT id,kind,outstanding_amount FROM open_items WHERE event_id=? AND source_line=? AND kind IN ('SALARY','DEDUCTION') ORDER BY id FOR UPDATE",
+		"SELECT id,kind,outstanding_amount FROM utang_piutang WHERE event_id=? AND source_line=? AND kind IN ('SALARY','DEDUCTION') ORDER BY id FOR UPDATE",
 		[c.base_event, c.line_id],
 	);
 	const salary = items.find((i) => i.kind === "SALARY"),
@@ -162,7 +162,7 @@ async function post(db: DB, a: Actor, c: Correction) {
 	if (!salary) fail(409, "Utang gaji asal tidak ditemukan.");
 	await checkChronology(db, c.line_id, c.day);
 	const [prior] = await db.query(
-		"SELECT COALESCE(SUM(claim_delta),0) balance FROM payroll_corrections WHERE line_id=? AND state='posted'",
+		"SELECT COALESCE(SUM(claim_delta),0) balance FROM koreksi_penggajian WHERE line_id=? AND state='posted'",
 		[c.line_id],
 	);
 	const claim = cents(prior.balance, true),
@@ -170,7 +170,7 @@ async function post(db: DB, a: Actor, c: Correction) {
 	const cost = cents(c.after_amount, true) - cents(c.before_amount, true),
 		tax = cents(c.after_withholding, true) - cents(c.before_withholding, true);
 	if (c.batch_id && cost) {
-		await db.query("SELECT id FROM payroll_batches WHERE id=? FOR UPDATE", [
+		await db.query("SELECT id FROM batch_biaya_tenaga_kerja WHERE id=? FOR UPDATE", [
 			c.batch_id,
 		]);
 		await checkBatchDate(db, c.batch_id, c.day);
@@ -187,11 +187,11 @@ async function post(db: DB, a: Actor, c: Correction) {
 	if (deduction) await adjust(db, deduction, tax);
 	else if (tax > 0n)
 		await db.query(
-			"INSERT INTO open_items(event_id,unit_code,kind,source_line,original_amount,outstanding_amount,adjustment_amount) VALUES(?,?,'DEDUCTION',?,0,?,?)",
+			"INSERT INTO utang_piutang(event_id,unit_code,kind,source_line,original_amount,outstanding_amount,adjustment_amount) VALUES(?,?,'DEDUCTION',?,0,?,?)",
 			[c.base_event, a.unit, c.line_id, decimal(tax), decimal(tax)],
 		);
 	const result = await db.query(
-		"INSERT INTO posting_events(correction_id) VALUES(?)",
+		"INSERT INTO pencatatan_transaksi(correction_id) VALUES(?)",
 		[c.id],
 	);
 	const eventId = Number(result.insertId);
@@ -214,12 +214,12 @@ async function post(db: DB, a: Actor, c: Correction) {
 		]),
 	);
 	await db.query(
-		"UPDATE payroll_corrections SET state='posted',salary_delta=?,claim_delta=? WHERE id=?",
+		"UPDATE koreksi_penggajian SET state='posted',salary_delta=?,claim_delta=? WHERE id=?",
 		[decimal(salaryDelta), decimal(claimDelta), c.id],
 	);
 	if (c.batch_id && cost)
 		await db.query(
-			"UPDATE production_batches SET state='returned',version=version+1 WHERE id=? AND state IN ('submitted','approved','final')",
+			"UPDATE batch_produksi SET state='returned',version=version+1 WHERE id=? AND state IN ('submitted','approved','final')",
 			[c.batch_id],
 		);
 	await audit(
@@ -246,8 +246,8 @@ export function correctionRoutes(app: App, pool: Pool) {
 					if (action !== "reject") checkEmptyCommand(req.body);
 					const [c] = await db.query(
 						`SELECT c.*,emp.user_id,DATE_FORMAT(c.posting_date,'%Y-%m-%d') day,e.id base_event,al.category,al.batch_id
-   FROM payroll_runs r JOIN payroll_corrections c ON c.run_id=r.id JOIN payroll_lines l ON l.id=c.line_id JOIN employees emp ON emp.id=l.employee_id JOIN posting_events e ON e.payroll_id=r.id
-   JOIN payroll_allocations al ON al.line_id=c.line_id AND al.sequence=c.sequence
+   FROM penggajian r JOIN koreksi_penggajian c ON c.run_id=r.id JOIN rincian_penggajian l ON l.id=c.line_id JOIN karyawan emp ON emp.id=l.employee_id JOIN pencatatan_transaksi e ON e.payroll_id=r.id
+   JOIN alokasi_biaya_tk al ON al.line_id=c.line_id AND al.sequence=c.sequence
    WHERE r.unit_code=? AND c.id=? FOR UPDATE`,
 						[a.unit, key(req)],
 					);
@@ -266,7 +266,7 @@ export function correctionRoutes(app: App, pool: Pool) {
 						if (!["submitted", "verified", "approved"].includes(c.state))
 							fail(409, "Koreksi sudah ditutup.");
 						await db.query(
-							"UPDATE payroll_corrections SET state='rejected' WHERE id=?",
+							"UPDATE koreksi_penggajian SET state='rejected' WHERE id=?",
 							[c.id],
 						);
 					} else {
@@ -275,8 +275,8 @@ export function correctionRoutes(app: App, pool: Pool) {
 							fail(409, "Tahap koreksi tidak sesuai.");
 						await db.query(
 							verify
-								? "UPDATE payroll_corrections SET state='verified',verified_by=? WHERE id=?"
-								: "UPDATE payroll_corrections SET state='approved',approved_by=? WHERE id=?",
+								? "UPDATE koreksi_penggajian SET state='verified',verified_by=? WHERE id=?"
+								: "UPDATE koreksi_penggajian SET state='approved',approved_by=? WHERE id=?",
 							[a.id, c.id],
 						);
 					}

@@ -29,11 +29,11 @@ import {
 	unbilledAccount,
 	type Ctx,
 } from "./core.ts";
-export const lotsSQL = `SELECT x.id lot_id,x.unit_code,o.item_id,m.location_id,m.lot,JSON_UNQUOTE(JSON_EXTRACT(x.details,'$.grade')) grade,x.day FROM production_actions x JOIN production_outputs o ON o.id=x.output_id JOIN posting_events e ON e.production_id=x.id JOIN stock_movements m ON m.event_id=e.id AND m.line_no=2 WHERE x.kind IN ('release','downgrade')
- UNION ALL SELECT -CAST(r.id AS SIGNED),d.unit_code,r.item_id,r.location_id,CONCAT('QC-S-',r.id),r.grade,d.day FROM sales_release_lots r JOIN sales_documents d ON d.id=r.id`;
-export const availableSQL = `SELECT l.*,s.qty-COALESCE(z.reserved,0) free FROM (${lotsSQL}) l JOIN stock_balances s ON s.item_id=l.item_id AND s.location_id=l.location_id AND s.lot=l.lot LEFT JOIN (SELECT item_id,location_id,lot,SUM(remaining) reserved FROM sales_reservations GROUP BY item_id,location_id,lot) z ON z.item_id=l.item_id AND z.location_id=l.location_id AND z.lot=l.lot`;
+export const lotsSQL = `SELECT x.id lot_id,x.unit_code,o.item_id,m.location_id,m.lot,JSON_UNQUOTE(JSON_EXTRACT(x.details,'$.grade')) grade,x.day FROM tindakan_produksi x JOIN hasil_produksi o ON o.id=x.output_id JOIN pencatatan_transaksi e ON e.production_id=x.id JOIN mutasi_persediaan m ON m.event_id=e.id AND m.line_no=2 WHERE x.kind IN ('release','downgrade')
+ UNION ALL SELECT -CAST(r.id AS SIGNED),d.unit_code,r.item_id,r.location_id,CONCAT('QC-S-',r.id),r.grade,d.day FROM lot_retur_lulus_mutu r JOIN dokumen_penjualan d ON d.id=r.id`;
+export const availableSQL = `SELECT l.*,s.qty-COALESCE(z.reserved,0) free FROM (${lotsSQL}) l JOIN persediaan s ON s.item_id=l.item_id AND s.location_id=l.location_id AND s.lot=l.lot LEFT JOIN (SELECT item_id,location_id,lot,SUM(remaining) reserved FROM pencadangan_persediaan GROUP BY item_id,location_id,lot) z ON z.item_id=l.item_id AND z.location_id=l.location_id AND z.lot=l.lot`;
 export async function customer(c: Ctx) {
-	await c.db.query("INSERT INTO sales_customers VALUES(?,?,?,?)", [
+	await c.db.query("INSERT INTO pelanggan VALUES(?,?,?,?)", [
 		c.doc,
 		str(c.b.name),
 		decimal(cents(c.b.limit, true)),
@@ -68,7 +68,7 @@ export async function storeContract(c: Ctx) {
 	const ref = reference(b.agreement),
 		rev = id(b.version),
 		[previous] = await db.query(
-			"SELECT k.id,k.item_id,k.revision,DATE_FORMAT(d.day,'%Y-%m-%d') day FROM sales_contracts k JOIN sales_documents d ON d.id=k.id WHERE k.customer_id=? AND agreement=? ORDER BY revision DESC LIMIT 1",
+			"SELECT k.id,k.item_id,k.revision,DATE_FORMAT(d.day,'%Y-%m-%d') day FROM kontrak_penjualan k JOIN dokumen_penjualan d ON d.id=k.id WHERE k.customer_id=? AND agreement=? ORDER BY revision DESC LIMIT 1",
 			[customer.id, ref],
 		);
 	if (
@@ -79,7 +79,7 @@ export async function storeContract(c: Ctx) {
 	const rate = cents(b.taxRate, true);
 	if (rate > 10000n) fail(422, "Tarif pajak di luar rentang.");
 	await db.query(
-		"INSERT INTO sales_contracts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		"INSERT INTO kontrak_penjualan VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
 		[
 			c.doc,
 			customer.id,
@@ -101,7 +101,7 @@ export async function quote(c: Ctx) {
 	const k = await source(c, c.b.contractId, ["contracts"]),
 		until = date(c.b.validUntil);
 	if (until < c.day) fail(422, "Berlaku sampai ("+until+") lebih awal dari tanggal penawaran ("+c.day+"). Pilih tanggal yang sama atau sesudahnya.");
-	await c.db.query("INSERT INTO sales_quotes VALUES(?,?,?,?,NULL)", [
+	await c.db.query("INSERT INTO penawaran_penjualan VALUES(?,?,?,?,NULL)", [
 		c.doc,
 		k.id,
 		decimal(qty(c.b.qty), 3),
@@ -113,11 +113,11 @@ export async function createOrder(c: Ctx) {
 	const contracts = new Set<number>();
 	for (const x of rows(c.b.lines)) {
 		const s = await source(c, x.contractId, ["contracts"]);
-		const [k] = await c.db.query("SELECT * FROM sales_contracts WHERE id=?", [
+		const [k] = await c.db.query("SELECT * FROM kontrak_penjualan WHERE id=?", [
 			s.id,
 		]);
 		const [newer] = await c.db.query(
-			"SELECT k.id FROM sales_contracts k JOIN sales_documents d ON d.id=k.id WHERE customer_id=? AND agreement=? AND revision>? AND d.day<=? LIMIT 1",
+			"SELECT k.id FROM kontrak_penjualan k JOIN dokumen_penjualan d ON d.id=k.id WHERE customer_id=? AND agreement=? AND revision>? AND d.day<=? LIMIT 1",
 			[k.customer_id, k.agreement, k.revision, c.day],
 		);
 		if (newer || contracts.has(k.id))
@@ -126,7 +126,7 @@ export async function createOrder(c: Ctx) {
 		if (!cust) {
 			cust = k.customer_id;
 			await c.db.query(
-				"INSERT INTO sales_orders(id,customer_id,last_day) VALUES(?,?,?)",
+				"INSERT INTO pesanan_penjualan(id,customer_id,last_day) VALUES(?,?,?)",
 				[c.doc, cust, c.day],
 			);
 		}
@@ -135,7 +135,7 @@ export async function createOrder(c: Ctx) {
 		if (x.quoteId) {
 			const s = await source(c, x.quoteId, ["quotes"]);
 			const result = await c.db.query(
-				"UPDATE sales_quotes SET accepted_order=? WHERE id=? AND accepted_order IS NULL AND contract_id=? AND qty=? AND valid_until>=?",
+				"UPDATE penawaran_penjualan SET accepted_order=? WHERE id=? AND accepted_order IS NULL AND contract_id=? AND qty=? AND valid_until>=?",
 				[c.doc, s.id, k.id, decimal(q, 3), c.day],
 			);
 			if (!result.affectedRows)
@@ -146,14 +146,14 @@ export async function createOrder(c: Ctx) {
 		}
 		if (!netAt(q, k.price)) fail(422, "Nilai pesanan terlalu kecil.");
 		await c.db.query(
-			"INSERT INTO sales_lines(order_id,contract_id,qty) VALUES(?,?,?)",
+			"INSERT INTO rincian_pesanan_penjualan(order_id,contract_id,qty) VALUES(?,?,?)",
 			[c.doc, k.id, decimal(q, 3)],
 		);
 	}
 }
 async function depositDue(c:Ctx,orderId:number){
  const lines=await c.db.query(`SELECT l.qty,l.cancelled,k.price,k.tax_bps,k.deposit,JSON_VALUE(d.details,'$.depositPercent') deposit_percent
- FROM sales_lines l JOIN sales_contracts k ON k.id=l.contract_id JOIN sales_documents d ON d.id=k.id WHERE l.order_id=?`,[orderId]);
+ FROM rincian_pesanan_penjualan l JOIN kontrak_penjualan k ON k.id=l.contract_id JOIN dokumen_penjualan d ON d.id=k.id WHERE l.order_id=?`,[orderId]);
  let deposit=0n;
  for(const l of lines){
  const weight=qty(l.qty)-qty(l.cancelled,true);
@@ -167,7 +167,7 @@ async function depositDue(c:Ctx,orderId:number){
 }
 async function checkRevision(c: Ctx, key: number) {
 	const [r] = await c.db.query(
-		"SELECT MAX(h.doc_id) revision FROM sales_fulfillment_history h JOIN sales_lines l ON l.id=h.line_id JOIN sales_documents d ON d.id=h.doc_id WHERE l.order_id=? AND d.kind='amend'",
+		"SELECT MAX(h.doc_id) revision FROM riwayat_pemenuhan_pesanan h JOIN rincian_pesanan_penjualan l ON l.id=h.line_id JOIN dokumen_penjualan d ON d.id=h.doc_id WHERE l.order_id=? AND d.kind='amend'",
 		[key],
 	);
 	if (Number(r.revision || 0) !== Number(c.b.revision || 0))
@@ -185,12 +185,12 @@ export async function amend(c: Ctx) {
 		);
 	await checkRevision(c, o.id);
 	const [l] = await c.db.query(
-		"SELECT l.*,k.price FROM sales_lines l JOIN sales_contracts k ON k.id=l.contract_id WHERE l.id=? AND l.order_id=?",
+		"SELECT l.*,k.price FROM rincian_pesanan_penjualan l JOIN kontrak_penjualan k ON k.id=l.contract_id WHERE l.id=? AND l.order_id=?",
 		[id(c.b.lineId), o.id],
 	);
 	if (!l) fail(404, "Sales perlu memilih baris milik pesanan ini.");
 	const [quote] = await c.db.query(
-		"SELECT id FROM sales_quotes WHERE accepted_order=? AND contract_id=?",
+		"SELECT id FROM penawaran_penjualan WHERE accepted_order=? AND contract_id=?",
 		[o.id, l.contract_id],
 	);
 	if (quote)
@@ -204,7 +204,7 @@ export async function amend(c: Ctx) {
 			422,
 			"Sales perlu memasukkan jumlah baru dengan nilai penjualan positif.",
 		);
-	await c.db.query("UPDATE sales_lines SET qty=? WHERE id=?", [
+	await c.db.query("UPDATE rincian_pesanan_penjualan SET qty=? WHERE id=?", [
 		decimal(q, 3),
 		l.id,
 	]);
@@ -215,7 +215,7 @@ export async function approve(c: Ctx) {
  await depositDue(c,o.id);
 	if (o.approved_by || o.maker === c.a.id)
 		fail(409, "SO memerlukan persetujuan independen.");
-	await c.db.query("UPDATE sales_orders SET approved_by=? WHERE id=?", [
+	await c.db.query("UPDATE pesanan_penjualan SET approved_by=? WHERE id=?", [
 		c.a.id,
 		o.id,
 	]);
@@ -224,7 +224,7 @@ export async function approve(c: Ctx) {
 	if (risk > cents(customer.credit_limit, true))
 		fail(409, "Limit kredit pelanggan tidak mencukupi.");
 	const lines = await c.db.query(
-		"SELECT l.*,k.grade,k.item_id FROM sales_lines l JOIN sales_contracts k ON k.id=l.contract_id WHERE l.order_id=? ORDER BY l.id",
+		"SELECT l.*,k.grade,k.item_id FROM rincian_pesanan_penjualan l JOIN kontrak_penjualan k ON k.id=l.contract_id WHERE l.order_id=? ORDER BY l.id",
 		[o.id],
 	);
 	const available = new Map<string, bigint>();
@@ -241,7 +241,7 @@ export async function approve(c: Ctx) {
 			required = qty(l.qty),
 			used = stock < required ? stock : required;
 		available.set(key, stock - used);
-		await c.db.query("INSERT INTO sales_order_checks VALUES(?,?,?,?,?,?)", [
+		await c.db.query("INSERT INTO pemeriksaan_pesanan_penjualan VALUES(?,?,?,?,?,?)", [
 			l.id,
 			c.doc,
 			decimal(stock, 3),
@@ -271,7 +271,7 @@ export async function reserve(c: Ctx) {
 	if (!lot || Number(lot.free) < 0 || q > qty(lot.free, true))
 		fail(409, "Stok rilis QC dengan mutu yang sesuai tidak cukup.");
 	await checkLotDate(c.db, l.item_id, lot.location_id, lot.lot, c.day);
-	await c.db.query("INSERT INTO sales_reservations VALUES(?,?,?,?,?,?,?)", [
+	await c.db.query("INSERT INTO pencadangan_persediaan VALUES(?,?,?,?,?,?,?)", [
 		c.doc,
 		l.id,
 		l.item_id,
@@ -290,10 +290,10 @@ export async function cancel(c: Ctx) {
 	if (cancel <= 0n || keep < qty(l.advance_qty, true))
 		fail(409, "Sisa tidak dapat dibatalkan saat masih ditagih di muka.");
 	await c.db.query(
-		"UPDATE sales_reservations SET remaining=0 WHERE line_id=?",
+		"UPDATE pencadangan_persediaan SET remaining=0 WHERE line_id=?",
 		[l.id],
 	);
-	await c.db.query("UPDATE sales_lines SET cancelled=cancelled+? WHERE id=?", [
+	await c.db.query("UPDATE rincian_pesanan_penjualan SET cancelled=cancelled+? WHERE id=?", [
 		decimal(cancel, 3),
 		l.id,
 	]);
@@ -315,7 +315,7 @@ export async function transfer(
 			: portion(bal.value, q, bal.qty);
 	await move(c.db, c.event, 1, item, from, lot, -q, -v, true);
 	await move(c.db, c.event, 2, item, to, newLot, q, v, true);
-	await c.db.query("INSERT INTO sales_transfers VALUES(?,1),(?,2)", [
+	await c.db.query("INSERT INTO mutasi_pengiriman VALUES(?,1),(?,2)", [
 		c.event,
 		c.event,
 	]);
@@ -323,7 +323,7 @@ export async function transfer(
 export async function shipment(c: Ctx, key: unknown) {
 	const d = await source(c, key, ["dispatch"]);
 	const [s] = await c.db.query(
-		"SELECT s.*,r.line_id,r.location_id,r.lot FROM sales_shipments s JOIN sales_reservations r ON r.id=s.reservation_id WHERE s.id=? FOR UPDATE",
+		"SELECT s.*,r.line_id,r.location_id,r.lot FROM surat_jalan s JOIN pencadangan_persediaan r ON r.id=s.reservation_id WHERE s.id=? FOR UPDATE",
 		[d.id],
 	);
 	return { s, l: await line(c, s.line_id) };
@@ -344,7 +344,7 @@ async function control(
 		prior = netAt(used + pre, l.price) - netAt(used, l.price);
 	const flow = await postProductFlow(c.db, c.event, 1, l.item_id, loc, lot, q);
 	await c.db.query(
-		"INSERT INTO sales_controls(id,shipment_id,qty,net,pre_qty,pre_net,flow_id) VALUES(?,?,?,?,?,?,?)",
+		"INSERT INTO pengalihan_kendali(id,shipment_id,qty,net,pre_qty,pre_net,flow_id) VALUES(?,?,?,?,?,?,?)",
 		[
 			c.doc,
 			ship,
@@ -356,7 +356,7 @@ async function control(
 		],
 	);
 	await c.db.query(
-		"UPDATE sales_lines SET controlled=controlled+? WHERE id=?",
+		"UPDATE rincian_pesanan_penjualan SET controlled=controlled+? WHERE id=?",
 		[decimal(q, 3), l.id],
 	);
 	const legs = new Map<string, bigint>();
@@ -370,7 +370,7 @@ async function control(
 export async function dispatch(c: Ctx) {
 	const s = await source(c, c.b.reservationId, ["reserve"]),
 		[r] = await c.db.query(
-			"SELECT * FROM sales_reservations WHERE id=? FOR UPDATE",
+			"SELECT * FROM pencadangan_persediaan WHERE id=? FOR UPDATE",
 			[s.id],
 		),
 		l = await line(c, r.line_id),
@@ -381,18 +381,18 @@ export async function dispatch(c: Ctx) {
 	await checkLotDate(c.db, l.item_id, r.location_id, r.lot, c.day);
 	const required=await depositDue(c,l.order_id);
 	const [deposits] = await c.db.query(
-		"SELECT COALESCE(SUM(f.amount),0) amount FROM sales_funds f JOIN sales_documents d ON d.id=f.id WHERE f.order_id=? AND f.kind='deposit' AND d.day<=?",
+		"SELECT COALESCE(SUM(f.amount),0) amount FROM dana_pelanggan f JOIN dokumen_penjualan d ON d.id=f.id WHERE f.order_id=? AND f.kind='deposit' AND d.day<=?",
 		[l.order_id, c.day],
 	);
 	const paid=cents(String(deposits.amount),true);
  if(paid<required)fail(409,"Uang muka pesanan kurang Rp"+(Number(required-paid)/100).toLocaleString("id-ID",{maximumFractionDigits:2})+". Treasury → Invoice dan kas → Verifikasi penerimaan bank. Pilih Uang muka pesanan untuk pesanan ini, lalu Gudang muat ulang Pengiriman. Jika dana sudah tercatat, gunakan Identifikasi dana.");
 	await c.db.query(
-		"UPDATE sales_reservations SET remaining=remaining-? WHERE id=?",
+		"UPDATE pencadangan_persediaan SET remaining=remaining-? WHERE id=?",
 		[decimal(q, 3), r.id],
 	);
 	const immediate = l.control_point === "dispatch";
 	await c.db.query(
-		"INSERT INTO sales_shipments(id,reservation_id,qty,pending) VALUES(?,?,?,?)",
+		"INSERT INTO surat_jalan(id,reservation_id,qty,pending) VALUES(?,?,?,?)",
 		[c.doc, r.id, decimal(q, 3), decimal(immediate ? 0n : q, 3)],
 	);
 	if (immediate) await control(c, c.doc, q, r.location_id, r.lot);
@@ -415,12 +415,12 @@ export async function delivery(c: Ctx) {
 	const q = qty(c.b.qty, true),
 		dispute = qty(c.b.disputed, true);
 	const [prior] = await c.db.query(
-		"SELECT COALESCE(SUM(accepted+disputed),0) total FROM sales_delivery_evidence WHERE shipment_id=?",
+		"SELECT COALESCE(SUM(accepted+disputed),0) total FROM bukti_serah_terima WHERE shipment_id=?",
 		[s.id],
 	);
 	if (q + dispute === 0n || q + dispute + qty(prior.total, true) > qty(s.qty))
 		fail(409, "Jumlah bukti melampaui sisa pengiriman.");
-	await c.db.query("INSERT INTO sales_delivery_evidence VALUES(?,?,?,?)", [
+	await c.db.query("INSERT INTO bukti_serah_terima VALUES(?,?,?,?)", [
 		c.doc,
 		s.id,
 		decimal(q, 3),
@@ -429,7 +429,7 @@ export async function delivery(c: Ctx) {
 	// On dispatch terms the buyer already controls the goods. Proof adds no financial posting.
 	if (l.control_point === "dispatch") return;
 	await c.db.query(
-		"UPDATE sales_shipments SET pending=pending-?,disputed=disputed+?,proof_id=? WHERE id=?",
+		"UPDATE surat_jalan SET pending=pending-?,disputed=disputed+?,proof_id=? WHERE id=?",
 		[decimal(q + dispute, 3), decimal(dispute, 3), c.doc, s.id],
 	);
 	if (q)
@@ -450,7 +450,7 @@ export async function dispute(c: Ctx) {
 	const loc = await code(c.db, c.a, "location", "TRANSIT"),
 		lot = `SJ-${s.id}`;
 	await c.db.query(
-		"UPDATE sales_shipments SET disputed=disputed-? WHERE id=?",
+		"UPDATE surat_jalan SET disputed=disputed-? WHERE id=?",
 		[decimal(q, 3), s.id],
 	);
 	if (kind === "accept") {
@@ -476,7 +476,7 @@ export async function dispute(c: Ctx) {
 			`RET-${c.doc}`,
 			q,
 		);
-		await c.db.query("INSERT INTO sales_returns VALUES(?,?,?,?,?,?,?)", [
+		await c.db.query("INSERT INTO retur_penjualan VALUES(?,?,?,?,?,?,?)", [
 			c.doc,
 			s.id,
 			null,

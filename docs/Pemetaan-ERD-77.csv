@@ -1,0 +1,78 @@
+﻿No;Siklus;Entitas ERD;Tabel fisik Indonesia;Contoh jenis dokumen (kind);Hubungan
+1;MSDM dan penggajian;JABATAN;penempatan_karyawan, tarif_jabatan;;Gabung
+2;MSDM dan penggajian;KARYAWAN;karyawan, penempatan_karyawan, dokumen_sdm;;Sebagian
+3;MSDM dan penggajian;REKRUTMEN;dokumen_sdm, riwayat_sdm;vacancy / candidate;Gabung
+4;MSDM dan penggajian;KONTRAK_KERJA;dokumen_sdm, penempatan_karyawan;contract;Gabung
+5;MSDM dan penggajian;BPJS;dokumen_sdm;bpjs;Gabung
+6;MSDM dan penggajian;PRESENSI;presensi, batas_presensi;;Padanan
+7;MSDM dan penggajian;CUTI;dokumen_sdm, hak_cuti;leave;Gabung
+8;MSDM dan penggajian;PENUGASAN_PENGGANTI;dokumen_sdm;leave;Sebagian
+9;MSDM dan penggajian;PENILAIAN_KINERJA;dokumen_sdm, riwayat_sdm;performance;Gabung
+10;MSDM dan penggajian;PELATIHAN;dokumen_sdm;course;Gabung
+11;MSDM dan penggajian;KARYAWAN_PELATIHAN;dokumen_sdm, riwayat_sdm;enrollment;Gabung
+12;MSDM dan penggajian;PAYROLL;penggajian;;Padanan
+13;MSDM dan penggajian;DETAIL_PAYROLL;rincian_penggajian, revisi_rincian_penggajian;;Padanan
+14;MSDM dan penggajian;KOMPONEN_GAJI;aturan_penggajian, rincian_penggajian;;Sebagian
+15;MSDM dan penggajian;PPH;rincian_penggajian;;Sebagian
+16;MSDM dan penggajian;ALOKASI_BIAYA_TK;alokasi_biaya_tk;;Padanan
+17;Master dan lintas siklus;UNIT_KERJA;unit_kerja;;Padanan
+18;Master dan lintas siklus;COST_CENTER;data_induk, anggaran_pembelian;;Gabung
+19;Master dan lintas siklus;PERAN;peran, peran_pengguna;;Padanan
+20;Master dan lintas siklus;HAK_AKSES;hak_akses;;Padanan
+21;Master dan lintas siklus;PENGGUNA;pengguna, peran_pengguna;;Padanan
+22;Master dan lintas siklus;LOG_AKTIVITAS;log_audit;;Gabung
+23;Master dan lintas siklus;LOG_AUDIT;log_audit;;Padanan
+24;Master dan lintas siklus;APPROVAL;riwayat_pengadaan, riwayat_sdm, pesanan_penjualan, penggajian;;Gabung
+25;Master dan lintas siklus;STATUS_DOKUMEN;dokumen_pengadaan, dokumen, penggajian;;Gabung
+26;Master dan lintas siklus;TRANSISI_STATUS;riwayat_pengadaan, riwayat_sdm;;Sebagian
+27;Master dan lintas siklus;PENOMORAN_DOKUMEN;penomoran_dokumen;;Sebagian
+28;Master dan lintas siklus;PARAMETER_SISTEM;aturan_penggajian;;Sebagian
+29;Master dan lintas siklus;PELANGGAN;pelanggan;;Padanan
+30;Master dan lintas siklus;SUPPLIER;data_induk, tujuan_pembayaran;;Sebagian
+31;Master dan lintas siklus;ITEM;data_induk;;Gabung
+32;Master dan lintas siklus;HARGA_ITEM;rincian_pengadaan, kontrak_penjualan, harga_item;;Sebagian
+33;Master dan lintas siklus;KAS_BANK;kas_bank, mutasi_bank;;Padanan
+34;Master dan lintas siklus;AKUN;data_induk;;Sebagian
+35;Master dan lintas siklus;PERIODE_AKUNTANSI;periode_akuntansi;;Padanan
+36;Master dan lintas siklus;SALDO_AWAL;dokumen, sumber_saldo_awal_persediaan;;Sebagian
+37;Master dan lintas siklus;JURNAL;jurnal, pencatatan_transaksi;;Padanan
+38;Master dan lintas siklus;JURNAL_BARIS;jurnal_baris;;Padanan
+39;Master dan lintas siklus;ATURAN_JURNAL;pencatatan_transaksi, jurnal_baris;;Sebagian
+40;Pengeluaran;PURCHASE_REQUISITION;dokumen_pengadaan;PR;Gabung
+41;Pengeluaran;DETAIL_PR;rincian_pengadaan;;Gabung
+42;Pengeluaran;RFQ;dokumen_pengadaan;RFQ;Gabung
+43;Pengeluaran;QUOTATION;dokumen_pengadaan, rincian_pengadaan;QUOTE;Gabung
+44;Pengeluaran;PURCHASE_ORDER;dokumen_pengadaan;PO;Gabung
+45;Pengeluaran;DETAIL_PO;rincian_pengadaan;;Gabung
+46;Pengeluaran;BUKTI_PENERIMAAN_BARANG;dokumen_pengadaan, bukti_penerimaan_barang;BPB;Gabung
+47;Pengeluaran;DETAIL_BPB;bukti_penerimaan_barang, alokasi_pembelian;;Gabung
+48;Pengeluaran;INVOICE_SUPPLIER;dokumen_pengadaan, referensi_faktur_pemasok;INV;Gabung
+49;Pengeluaran;DETAIL_INVOICE;rincian_pengadaan, alokasi_pembelian;;Gabung
+50;Pengeluaran;UTANG_USAHA;utang_piutang;AP;Gabung
+51;Pengeluaran;VOUCHER_PEMBAYARAN;voucher_pembayaran, rincian_voucher_pembayaran;;Padanan
+52;Pengeluaran;PEMBAYARAN;percobaan_pembayaran, pembayaran, mutasi_bank;;Padanan
+53;Produksi;BLOK_KEBUN;penimbangan_tbs;;Sebagian
+54;Produksi;NILAI_WAJAR_TBS;tindakan_produksi;;Sebagian
+55;Produksi;PENERIMAAN_TBS;pemeriksaan_penerimaan, penimbangan_tbs, kendali_penerimaan_tbs;;Padanan
+56;Produksi;LOKASI_SIMPAN;data_induk;;Gabung
+57;Produksi;BATCH_PRODUKSI;batch_produksi, batch_biaya_tenaga_kerja;;Sebagian
+58;Produksi;DETAIL_INPUT;rincian_bahan_produksi;;Padanan
+59;Produksi;HASIL_PRODUKSI;hasil_produksi;;Padanan
+60;Produksi;PEMERIKSAAN_MUTU;tindakan_produksi, hasil_produksi;;Gabung
+61;Produksi;PERSEDIAAN;persediaan;;Padanan
+62;Produksi;MUTASI_PERSEDIAAN;mutasi_persediaan, pencatatan_transaksi;;Padanan
+63;Produksi;POSISI_PERSEDIAAN_PRODUK_JADI;persediaan, pencadangan_persediaan, tindakan_produksi;;Turunan
+64;Produksi;PENDAPATAN_DITANGGUHKAN;pengalihan_kendali, rincian_faktur_penjualan, jurnal_baris;;Turunan
+65;Produksi;JENIS_BIAYA;batch_produksi, alokasi_biaya_tk;;Sebagian
+66;Produksi;BIAYA_PRODUKSI;biaya_produksi, dasar_tinjauan_produksi;;Padanan
+67;Pendapatan;KONTRAK_PENJUALAN;kontrak_penjualan, dokumen_penjualan, harga_item;contracts;Padanan
+68;Pendapatan;DETAIL_KONTRAK;kontrak_penjualan;;Gabung
+69;Pendapatan;SALES_ORDER;pesanan_penjualan, dokumen_penjualan;orders;Padanan
+70;Pendapatan;SALES_ORDER_ITEM;rincian_pesanan_penjualan;;Padanan
+71;Pendapatan;SURAT_JALAN;surat_jalan, dokumen_penjualan, bukti_serah_terima;dispatch;Padanan
+72;Pendapatan;SURAT_JALAN_ITEM;surat_jalan, pencadangan_persediaan;;Gabung
+73;Pendapatan;INVOICE;faktur_penjualan, utang_piutang;invoices;Padanan
+74;Pendapatan;INVOICE_ITEM;rincian_faktur_penjualan, pengalihan_kendali;;Padanan
+75;Pendapatan;NOTA_KREDIT;nota_kredit, retur_penjualan;;Padanan
+76;Pendapatan;PENERIMAAN_KAS;dana_pelanggan, mutasi_bank, mutasi_dana_pelanggan;receipts;Padanan
+77;Pendapatan;ALOKASI_PEMBAYARAN;alokasi_pembayaran, mutasi_dana_pelanggan;allocate;Padanan

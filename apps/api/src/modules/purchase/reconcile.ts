@@ -8,7 +8,7 @@ export async function periodHasPurchaseDifferences(
 	const rows = await db.query(
 		`
  WITH events AS (
-  SELECT e.id,p.id doc_id,p.kind FROM purchase_documents p JOIN posting_events e ON e.purchase_id=p.id
+  SELECT e.id,p.id doc_id,p.kind FROM dokumen_pengadaan p JOIN pencatatan_transaksi e ON e.purchase_id=p.id
   WHERE p.effective_date>=CONCAT(?,'-01') AND p.effective_date<DATE_ADD(CONCAT(?,'-01'), INTERVAL 1 MONTH)
  ),
  ledger AS (
@@ -17,21 +17,21 @@ export async function periodHasPurchaseDifferences(
     SUM(CASE m.code WHEN '2102' THEN l.debit-l.credit ELSE 0 END) grni,
     SUM(CASE m.code WHEN '2101' THEN l.debit-l.credit ELSE 0 END) payable,
     SUM(CASE m.code WHEN '1192' THEN l.debit-l.credit ELSE 0 END) vendor_claim
-  FROM events e JOIN journal_entries j ON j.event_id=e.id JOIN journal_lines l ON l.journal_id=j.id
-  JOIN master_records m ON m.id=l.account_id GROUP BY j.event_id
+  FROM events e JOIN jurnal j ON j.event_id=e.id JOIN jurnal_baris l ON l.journal_id=j.id
+  JOIN data_induk m ON m.id=l.account_id GROUP BY j.event_id
  ),
  billed AS (
-  SELECT l.invoice_id,SUM(l.basis) basis,SUM(l.net+l.tax) total FROM purchase_allocations l
+  SELECT l.invoice_id,SUM(l.basis) basis,SUM(l.net+l.tax) total FROM alokasi_pembelian l
   JOIN events e ON e.doc_id=l.invoice_id GROUP BY l.invoice_id
  )
  SELECT e.id FROM events e
  LEFT JOIN ledger j ON j.event_id=e.id
- LEFT JOIN stock_movements s ON s.event_id=e.id
- LEFT JOIN open_items o ON o.event_id=e.id AND o.kind='AP' AND o.source_line=1
- LEFT JOIN purchase_receipts b ON b.doc_id=e.doc_id
+ LEFT JOIN mutasi_persediaan s ON s.event_id=e.id
+ LEFT JOIN utang_piutang o ON o.event_id=e.id AND o.kind='AP' AND o.source_line=1
+ LEFT JOIN bukti_penerimaan_barang b ON b.doc_id=e.doc_id
  LEFT JOIN billed i ON i.invoice_id=e.doc_id
- LEFT JOIN purchase_returns r ON r.doc_id=e.doc_id
- LEFT JOIN vendor_credits c ON c.event_id=e.id
+ LEFT JOIN retur_pembelian r ON r.doc_id=e.doc_id
+ LEFT JOIN kredit_pemasok c ON c.event_id=e.id
  WHERE COALESCE(j.debit,0)<>COALESCE(j.credit,0) OR
  (e.kind='BPB' AND (
    b.doc_id IS NULL OR (b.accepted=0 AND (s.event_id IS NOT NULL OR j.event_id IS NOT NULL))

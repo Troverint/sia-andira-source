@@ -14,15 +14,15 @@ function link() {
 	const db = new DatabaseSync(file, { readOnly: !flag });
 	try {
 		db.exec(flag ? "BEGIN IMMEDIATE" : "BEGIN");
-		if (!db.prepare("SELECT 1 FROM pragma_table_info('employees') WHERE name='user_id'").get())
-			throw Error("Buka aplikasi versi terbaru agar migrasi 0004 terpasang.");
+		if (!db.prepare("SELECT 1 FROM pragma_table_info('karyawan') WHERE name='user_id'").get())
+			throw Error("Buka aplikasi versi terbaru agar migrasi 0005 terpasang.");
 		const emp = db
-			.prepare("SELECT id,name,user_id FROM employees WHERE unit_code=? AND number=?")
+			.prepare("SELECT id,name,user_id FROM karyawan WHERE unit_code=? AND number=?")
 			.get(unit, number);
 		if (!emp) throw Error("Nomor karyawan tidak ditemukan di unit ini.");
 		const user = db
 			.prepare(
-				"SELECT id,email FROM users u WHERE email=? AND active=1 AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id=u.id AND r.unit_code=?)",
+				"SELECT id,email FROM pengguna u WHERE email=? AND active=1 AND EXISTS (SELECT 1 FROM peran_pengguna r WHERE r.user_id=u.id AND r.unit_code=?)",
 			)
 			.get(account.includes("@") ? account : account + "@andira.test", unit);
 		if (!user) throw Error("Akun tidak aktif atau tidak ditugaskan di unit ini.");
@@ -31,7 +31,7 @@ function link() {
 			console.log("Sudah terhubung. Tidak ada perubahan.");
 			return;
 		}
-		if (emp.user_id != null || db.prepare("SELECT 1 FROM employees WHERE user_id=?").get(user.id))
+		if (emp.user_id != null || db.prepare("SELECT 1 FROM karyawan WHERE user_id=?").get(user.id))
 			throw Error("Karyawan atau akun sudah terhubung dengan identitas lain.");
 		if (!flag) {
 			console.log(
@@ -40,11 +40,11 @@ function link() {
 			return;
 		}
 		const change = db
-			.prepare("UPDATE employees SET user_id=? WHERE id=? AND user_id IS NULL")
+			.prepare("UPDATE karyawan SET user_id=? WHERE id=? AND user_id IS NULL")
 			.run(user.id, emp.id);
 		if (
 			change.changes !== 1 ||
-			db.prepare("UPDATE demo_state SET revision=revision+1 WHERE id=1").run().changes !== 1
+			db.prepare("UPDATE status_demo SET revision=revision+1 WHERE id=1").run().changes !== 1
 		)
 			throw Error("Database belum siap. Perubahan dibatalkan.");
 		db.exec("COMMIT");

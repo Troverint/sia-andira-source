@@ -36,7 +36,7 @@ const liabilityAccounts: Record<string, string> = {
 };
 export async function bank(db: DB, a: Actor, key: number) {
 	const [r] = await db.query(
-		"SELECT * FROM bank_accounts WHERE id=? AND unit_code=? FOR UPDATE",
+		"SELECT * FROM kas_bank WHERE id=? AND unit_code=? FOR UPDATE",
 		[key, a.unit],
 	);
 	if (!r) fail(404, "Rekening perusahaan tidak ditemukan.");
@@ -44,11 +44,11 @@ export async function bank(db: DB, a: Actor, key: number) {
 }
 async function lineContext(db: DB, a: Actor, line: number) {
 	const [p] = await db.query(
-		`SELECT l.*,v.bank_id,v.state,v.version,emp.user_id AS recipient FROM payment_lines l
-    JOIN payment_vouchers v ON v.id=l.voucher_id JOIN open_items o ON o.id=l.open_item_id
-    JOIN posting_events ev ON ev.id=o.event_id
-    LEFT JOIN payroll_lines slip ON slip.run_id=ev.payroll_id AND slip.id=o.source_line AND o.kind='SALARY'
-    LEFT JOIN employees emp ON emp.id=slip.employee_id
+		`SELECT l.*,v.bank_id,v.state,v.version,emp.user_id AS recipient FROM rincian_voucher_pembayaran l
+    JOIN voucher_pembayaran v ON v.id=l.voucher_id JOIN utang_piutang o ON o.id=l.open_item_id
+    JOIN pencatatan_transaksi ev ON ev.id=o.event_id
+    LEFT JOIN rincian_penggajian slip ON slip.run_id=ev.payroll_id AND slip.id=o.source_line AND o.kind='SALARY'
+    LEFT JOIN karyawan emp ON emp.id=slip.employee_id
     WHERE l.id=? AND v.unit_code=? FOR UPDATE`,
 		[line, a.unit],
 	);
@@ -58,7 +58,7 @@ async function lineContext(db: DB, a: Actor, line: number) {
 }
 async function openItem(db: DB, a: Actor, id: number) {
 	const [r] = await db.query(
-		"SELECT * FROM open_items WHERE id=? AND unit_code=? FOR UPDATE",
+		"SELECT * FROM utang_piutang WHERE id=? AND unit_code=? FOR UPDATE",
 		[id, a.unit],
 	);
 	if (!r || !liabilityAccounts[r.kind]) fail(404, "Kewajiban tidak tersedia.");
@@ -86,7 +86,7 @@ export async function statement(
 		destination = b.direction === "opening" ? null : str(b.destination),
 		amount = cents(b.amount);
 	const [prior] = await db.query(
-		"SELECT id,amount,payee,destination,direction,evidence,DATE_FORMAT(posting_date,'%Y-%m-%d') day FROM bank_transactions WHERE bank_id=? AND reference=?",
+		"SELECT id,amount,payee,destination,direction,evidence,DATE_FORMAT(posting_date,'%Y-%m-%d') day FROM mutasi_bank WHERE bank_id=? AND reference=?",
 		[bankId, ref],
 	);
 	if (prior) {
@@ -101,7 +101,7 @@ export async function statement(
 			fail(409, "Referensi bank memiliki rincian berbeda.");
 		if (release)
 			await db.query(
-				"UPDATE bank_accounts SET reserved=reserved-CAST(? AS DECIMAL(18,2)) WHERE id=?",
+				"UPDATE kas_bank SET reserved=reserved-CAST(? AS DECIMAL(18,2)) WHERE id=?",
 				[decimal(release), bankId],
 			);
 		return prior.id as number;
@@ -111,18 +111,18 @@ export async function statement(
 		b.direction === "opening" &&
 		(
 			await db.query(
-				"SELECT id FROM bank_transactions WHERE bank_id=? LIMIT 1",
+				"SELECT id FROM mutasi_bank WHERE bank_id=? LIMIT 1",
 				[bankId],
 			)
 		).length
 	)
 		fail(409, "Saldo awal hanya tersedia sebelum mutasi pertama.");
 	await db.query(
-		"UPDATE bank_accounts SET book_balance=book_balance+CAST(? AS DECIMAL(18,2)),reserved=reserved-CAST(? AS DECIMAL(18,2)) WHERE id=?",
+		"UPDATE kas_bank SET book_balance=book_balance+CAST(? AS DECIMAL(18,2)),reserved=reserved-CAST(? AS DECIMAL(18,2)) WHERE id=?",
 		[decimal(credit ? amount : -amount), decimal(release), bankId],
 	);
 	const tx = await db.query(
-		"INSERT INTO bank_transactions(bank_id,reference,direction,amount,posting_date,payee,destination,evidence,created_by) VALUES(?,?,?,?,?,?,?,?,?)",
+		"INSERT INTO mutasi_bank(bank_id,reference,direction,amount,posting_date,payee,destination,evidence,created_by) VALUES(?,?,?,?,?,?,?,?,?)",
 		[
 			bankId,
 			ref,
@@ -136,7 +136,7 @@ export async function statement(
 		],
 	);
 	const evt = await db.query(
-		"INSERT INTO posting_events(bank_tx_id) VALUES(?)",
+		"INSERT INTO pencatatan_transaksi(bank_tx_id) VALUES(?)",
 		[tx.insertId],
 	);
 	await writeJournal(
@@ -163,21 +163,21 @@ async function execute(
 	command: string,
 ) {
 	const [head] = await db.query(
-		"SELECT v.bank_id FROM payment_lines l JOIN payment_vouchers v ON v.id=l.voucher_id WHERE l.id=? AND v.unit_code=?",
+		"SELECT v.bank_id FROM rincian_voucher_pembayaran l JOIN voucher_pembayaran v ON v.id=l.voucher_id WHERE l.id=? AND v.unit_code=?",
 		[line, a.unit],
 	);
 	if (!head) fail(404, "Baris voucher tidak ditemukan.");
 	const cash = await bank(db, a, head.bank_id),
 		p = await lineContext(db, a, line);
 	const [existing] = await db.query(
-		"SELECT id,status FROM payment_attempts WHERE line_id=? AND command_key=?",
+		"SELECT id,status FROM percobaan_pembayaran WHERE line_id=? AND command_key=?",
 		[line, command],
 	);
 	if (existing) return { attemptId: existing.id, status: existing.status };
 	if (p.version !== expected) fail(412, "Versi voucher berubah.");
 	if (p.state !== "approved") fail(409, "Voucher belum disetujui.");
 	const [active] = await db.query(
-		"SELECT id FROM payment_attempts WHERE active_line=?",
+		"SELECT id FROM percobaan_pembayaran WHERE active_line=?",
 		[line],
 	);
 	if (active)
@@ -192,11 +192,11 @@ async function execute(
 	)
 		fail(409, "Dana tersedia tidak cukup.");
 	await db.query(
-		"UPDATE bank_accounts SET reserved=reserved+CAST(? AS DECIMAL(18,2)) WHERE id=?",
+		"UPDATE kas_bank SET reserved=reserved+CAST(? AS DECIMAL(18,2)) WHERE id=?",
 		[decimal(amount), cash.id],
 	);
 	const created = await db.query(
-		"INSERT INTO payment_attempts(line_id,command_key,claimed,created_by) VALUES(?,?,?,?)",
+		"INSERT INTO percobaan_pembayaran(line_id,command_key,claimed,created_by) VALUES(?,?,?,?)",
 		[line, command, decimal(amount), a.id],
 	);
 	await audit(db, a, "payment.execute", String(created.insertId));
@@ -208,7 +208,7 @@ export async function checkAvailableLiability(
 	amount: bigint,
 ) {
 	const [claims] = await db.query(
-		"SELECT COALESCE(SUM(a.claimed),0) total FROM payment_attempts a JOIN payment_lines l ON l.id=a.line_id WHERE l.open_item_id=? AND a.active_line IS NOT NULL",
+		"SELECT COALESCE(SUM(a.claimed),0) total FROM percobaan_pembayaran a JOIN rincian_voucher_pembayaran l ON l.id=a.line_id WHERE l.open_item_id=? AND a.active_line IS NOT NULL",
 		[item.id],
 	);
 	if (cents(item.outstanding_amount, true) - cents(claims.total, true) < amount)
@@ -220,12 +220,12 @@ async function checkSourceDate(
 	day: string,
 ) {
 	const [source] = await db.query(
-		"SELECT DATE_FORMAT(j.effective_date,'%Y-%m-%d') day FROM journal_entries j WHERE j.event_id=?",
+		"SELECT DATE_FORMAT(j.effective_date,'%Y-%m-%d') day FROM jurnal j WHERE j.event_id=?",
 		[item.event_id],
 	);
 	if (["SALARY", "DEDUCTION"].includes(item.kind)) {
 		const [later] = await db.query(
-			"SELECT id FROM payroll_corrections WHERE line_id=? AND state='posted' AND posting_date>? LIMIT 1",
+			"SELECT id FROM koreksi_penggajian WHERE line_id=? AND state='posted' AND posting_date>? LIMIT 1",
 			[item.source_line, day],
 		);
 		if (later) fail(422, "Tanggal penyelesaian mendahului koreksi slip.");
@@ -239,18 +239,18 @@ async function reconcile(db: DB, a: Actor, attempt: number, b: Input) {
 	if (!["unknown", "failed", "succeeded"].includes(outcome))
 		fail(422, "Status hasil tidak sah.");
 	const [head] = await db.query(
-		"SELECT v.bank_id,t.line_id FROM payment_attempts t JOIN payment_lines l ON l.id=t.line_id JOIN payment_vouchers v ON v.id=l.voucher_id WHERE t.id=? AND v.unit_code=?",
+		"SELECT v.bank_id,t.line_id FROM percobaan_pembayaran t JOIN rincian_voucher_pembayaran l ON l.id=t.line_id JOIN voucher_pembayaran v ON v.id=l.voucher_id WHERE t.id=? AND v.unit_code=?",
 		[attempt, a.unit],
 	);
 	if (!head) fail(404, "Percobaan tidak ditemukan.");
 	const cash = await bank(db, a, head.bank_id),
 		p = await lineContext(db, a, head.line_id);
 	const [t] = await db.query(
-		"SELECT * FROM payment_attempts WHERE id=? FOR UPDATE",
+		"SELECT * FROM percobaan_pembayaran WHERE id=? FOR UPDATE",
 		[attempt],
 	);
 	const [done] = await db.query(
-		"SELECT s.id,e.id event_id,x.reference,DATE_FORMAT(x.posting_date,'%Y-%m-%d') day,DATE_FORMAT(COALESCE(s.posting_date,x.posting_date),'%Y-%m-%d') settlement_day,x.amount,x.payee,x.destination FROM payment_settlements s JOIN bank_transactions x ON x.id=s.bank_tx_id JOIN posting_events e ON e.settlement_id=s.id WHERE s.attempt_id=?",
+		"SELECT s.id,e.id event_id,x.reference,DATE_FORMAT(x.posting_date,'%Y-%m-%d') day,DATE_FORMAT(COALESCE(s.posting_date,x.posting_date),'%Y-%m-%d') settlement_day,x.amount,x.payee,x.destination FROM pembayaran s JOIN mutasi_bank x ON x.id=s.bank_tx_id JOIN pencatatan_transaksi e ON e.settlement_id=s.id WHERE s.attempt_id=?",
 		[attempt],
 	);
 	if (done) {
@@ -272,7 +272,7 @@ async function reconcile(db: DB, a: Actor, attempt: number, b: Input) {
 	}
 	if (outcome === "unknown") {
 		await db.query(
-			"UPDATE payment_attempts SET status='unknown',evidence=? WHERE id=?",
+			"UPDATE percobaan_pembayaran SET status='unknown',evidence=? WHERE id=?",
 			[evidence, attempt],
 		);
 		await audit(
@@ -285,11 +285,11 @@ async function reconcile(db: DB, a: Actor, attempt: number, b: Input) {
 	}
 	if (outcome === "failed") {
 		await db.query(
-			"UPDATE bank_accounts SET reserved=reserved-CAST(? AS DECIMAL(18,2)) WHERE id=?",
+			"UPDATE kas_bank SET reserved=reserved-CAST(? AS DECIMAL(18,2)) WHERE id=?",
 			[t.claimed, cash.id],
 		);
 		await db.query(
-			"UPDATE payment_attempts SET status='failed',evidence=? WHERE id=?",
+			"UPDATE percobaan_pembayaran SET status='failed',evidence=? WHERE id=?",
 			[evidence, attempt],
 		);
 		await audit(
@@ -328,7 +328,7 @@ async function settle(
 	day: string,
 ) {
 	const [capacity] = await db.query(
-		"SELECT t.amount,COALESCE(SUM(s.amount),0) allocated FROM bank_transactions t LEFT JOIN payment_settlements s ON s.bank_tx_id=t.id WHERE t.id=? GROUP BY t.id,t.amount",
+		"SELECT t.amount,COALESCE(SUM(s.amount),0) allocated FROM mutasi_bank t LEFT JOIN pembayaran s ON s.bank_tx_id=t.id WHERE t.id=? GROUP BY t.id,t.amount",
 		[tx],
 	);
 	if (
@@ -337,11 +337,11 @@ async function settle(
 	)
 		fail(409, "Nominal melebihi sisa mutasi bank yang belum dialokasikan.");
 	const s = await db.query(
-		"INSERT INTO payment_settlements(attempt_id,bank_tx_id,open_item_id,amount,posting_date) VALUES(?,?,?,?,?)",
+		"INSERT INTO pembayaran(attempt_id,bank_tx_id,open_item_id,amount,posting_date) VALUES(?,?,?,?,?)",
 		[attempt, tx, item.id, decimal(amount), day],
 	);
 	const evt = await db.query(
-			"INSERT INTO posting_events(settlement_id) VALUES(?)",
+			"INSERT INTO pencatatan_transaksi(settlement_id) VALUES(?)",
 			[s.insertId],
 		),
 		eventId = Number(evt.insertId);
@@ -356,15 +356,15 @@ async function settle(
 		]),
 	);
 	await db.query(
-		"UPDATE open_items SET outstanding_amount=outstanding_amount-CAST(? AS DECIMAL(18,2)) WHERE id=?",
+		"UPDATE utang_piutang SET outstanding_amount=outstanding_amount-CAST(? AS DECIMAL(18,2)) WHERE id=?",
 		[decimal(amount), item.id],
 	);
 	await db.query(
-		"UPDATE payment_lines SET settled=settled+CAST(? AS DECIMAL(18,2)) WHERE id=?",
+		"UPDATE rincian_voucher_pembayaran SET settled=settled+CAST(? AS DECIMAL(18,2)) WHERE id=?",
 		[decimal(amount), line],
 	);
 	const status = amount === claim ? "succeeded" : "partial";
-	await db.query("UPDATE payment_attempts SET status=?,evidence=? WHERE id=?", [
+	await db.query("UPDATE percobaan_pembayaran SET status=?,evidence=? WHERE id=?", [
 		status,
 		evidence,
 		attempt,
@@ -382,14 +382,14 @@ async function allocateClearing(
 	requested?: unknown,
 ) {
 	const [movement] = await db.query(
-		`SELECT t.*,DATE_FORMAT(t.posting_date,'%Y-%m-%d') day FROM bank_transactions t
- JOIN bank_accounts b ON b.id=t.bank_id WHERE t.id=? AND b.unit_code=? AND t.direction='out'`,
+		`SELECT t.*,DATE_FORMAT(t.posting_date,'%Y-%m-%d') day FROM mutasi_bank t
+ JOIN kas_bank b ON b.id=t.bank_id WHERE t.id=? AND b.unit_code=? AND t.direction='out'`,
 		[tx, a.unit],
 	);
 	if (!movement) fail(404, "Mutasi keluar tidak tersedia.");
 	await bank(db, a, movement.bank_id);
 	const [existing] = await db.query(
-		"SELECT s.id,x.line_id,e.id event_id,DATE_FORMAT(s.posting_date,'%Y-%m-%d') day,s.amount FROM payment_settlements s JOIN payment_attempts x ON x.id=s.attempt_id JOIN posting_events e ON e.settlement_id=s.id WHERE s.bank_tx_id=? AND x.line_id=?",
+		"SELECT s.id,x.line_id,e.id event_id,DATE_FORMAT(s.posting_date,'%Y-%m-%d') day,s.amount FROM pembayaran s JOIN percobaan_pembayaran x ON x.id=s.attempt_id JOIN pencatatan_transaksi e ON e.settlement_id=s.id WHERE s.bank_tx_id=? AND x.line_id=?",
 		[tx, line],
 	);
 	if (existing) {
@@ -414,12 +414,12 @@ async function allocateClearing(
 	)
 		fail(422, "Sumber dan tujuan mutasi berbeda dari voucher disetujui.");
 	const [active] = await db.query(
-		"SELECT id FROM payment_attempts WHERE active_line=?",
+		"SELECT id FROM percobaan_pembayaran WHERE active_line=?",
 		[line],
 	);
 	if (active) fail(409, "Gunakan rekonsiliasi atas percobaan aktif.");
 	const [used] = await db.query(
-		"SELECT COALESCE(SUM(amount),0) amount FROM payment_settlements WHERE bank_tx_id=?",
+		"SELECT COALESCE(SUM(amount),0) amount FROM pembayaran WHERE bank_tx_id=?",
 		[tx],
 	);
 	const available = cents(movement.amount) - cents(used.amount, true);
@@ -436,7 +436,7 @@ async function allocateClearing(
 	await checkSourceDate(db, item, day);
 	await lockPeriod(db, day);
 	const t = await db.query(
-		"INSERT INTO payment_attempts(line_id,command_key,claimed,created_by) VALUES(?,?,?,?)",
+		"INSERT INTO percobaan_pembayaran(line_id,command_key,claimed,created_by) VALUES(?,?,?,?)",
 		[line, `clearing-${tx}`, decimal(amount), a.id],
 	);
 	return settle(
@@ -457,46 +457,46 @@ export function financeRoutes(app: App, pool: Pool) {
 	app.get("/finance", (req) =>
 		run(req, "finance.read", async (db, a) => {
 			const banks = await db.query(
-				"SELECT id,code,name,book_balance,reserved,book_balance-reserved available FROM bank_accounts WHERE unit_code=? ORDER BY code",
+				"SELECT id,code,name,book_balance,reserved,book_balance-reserved available FROM kas_bank WHERE unit_code=? ORDER BY code",
 				[a.unit],
 			);
 			const liabilities = await db.query(
 				`SELECT o.id,o.kind,o.original_amount,o.adjustment_amount,o.outstanding_amount,COALESCE(p.reference,CONCAT('Payroll ',r.month_key,' ',r.kind)) source,p.vendor_id,l.employee_id,
     CASE WHEN o.kind='SALARY' AND emp.user_id=? THEN 1 ELSE 0 END is_self,
     CASE o.kind WHEN 'AP' THEN m.name WHEN 'SALARY' THEN emp.name ELSE 'Penerima setoran potongan' END payee,p.id purchase_id,r.id payroll_id
-   FROM open_items o JOIN posting_events e ON e.id=o.event_id LEFT JOIN purchase_documents p ON p.id=e.purchase_id LEFT JOIN master_records m ON m.id=p.vendor_id
-   LEFT JOIN payroll_runs r ON r.id=e.payroll_id LEFT JOIN payroll_lines l ON l.id=o.source_line AND l.run_id=r.id LEFT JOIN employees emp ON emp.id=l.employee_id
+   FROM utang_piutang o JOIN pencatatan_transaksi e ON e.id=o.event_id LEFT JOIN dokumen_pengadaan p ON p.id=e.purchase_id LEFT JOIN data_induk m ON m.id=p.vendor_id
+   LEFT JOIN penggajian r ON r.id=e.payroll_id LEFT JOIN rincian_penggajian l ON l.id=o.source_line AND l.run_id=r.id LEFT JOIN karyawan emp ON emp.id=l.employee_id
    WHERE o.unit_code=? AND o.kind IN('AP','SALARY','DEDUCTION') AND (p.id IS NOT NULL OR r.id IS NOT NULL) ORDER BY o.id DESC`,
 				[a.id, a.unit],
 			);
 			const vouchers = await db.query(
 				`SELECT v.id,v.reference,v.state,v.version,v.bank_id,v.created_by,
-       ${voucherContainsOwnSalary} AS is_self FROM payment_vouchers v WHERE v.unit_code=? ORDER BY v.id DESC`,
+       ${voucherContainsOwnSalary} AS is_self FROM voucher_pembayaran v WHERE v.unit_code=? ORDER BY v.id DESC`,
     [a.id,a.unit],
 			);
 			const lines = await db.query(
-				`SELECT l.id,l.voucher_id,l.open_item_id,l.payee,l.amount,l.settled,CONCAT('••••',RIGHT(l.destination,4)) destination FROM payment_lines l JOIN payment_vouchers v ON v.id=l.voucher_id WHERE v.unit_code=? ORDER BY l.id`,
+				`SELECT l.id,l.voucher_id,l.open_item_id,l.payee,l.amount,l.settled,CONCAT('••••',RIGHT(l.destination,4)) destination FROM rincian_voucher_pembayaran l JOIN voucher_pembayaran v ON v.id=l.voucher_id WHERE v.unit_code=? ORDER BY l.id`,
 				[a.unit],
 			);
 			const attempts = await db.query(
-				`SELECT a.id,a.line_id,a.status,a.claimed,s.id settlement_id,s.amount,j.id journal_id FROM payment_attempts a JOIN payment_lines l ON l.id=a.line_id
-    JOIN payment_vouchers v ON v.id=l.voucher_id LEFT JOIN payment_settlements s ON s.attempt_id=a.id LEFT JOIN posting_events e ON e.settlement_id=s.id
-    LEFT JOIN journal_entries j ON j.event_id=e.id WHERE v.unit_code=? ORDER BY a.id DESC`,
+				`SELECT a.id,a.line_id,a.status,a.claimed,s.id settlement_id,s.amount,j.id journal_id FROM percobaan_pembayaran a JOIN rincian_voucher_pembayaran l ON l.id=a.line_id
+    JOIN voucher_pembayaran v ON v.id=l.voucher_id LEFT JOIN pembayaran s ON s.attempt_id=a.id LEFT JOIN pencatatan_transaksi e ON e.settlement_id=s.id
+    LEFT JOIN jurnal j ON j.event_id=e.id WHERE v.unit_code=? ORDER BY a.id DESC`,
 				[a.unit],
 			);
 			const statements = await db.query(
 				`SELECT x.id,x.reference,x.direction,x.amount,DATE_FORMAT(x.posting_date,'%Y-%m-%d') date,b.code bank,
    CAST(COALESCE(s.allocations,0) AS DOUBLE) allocations,CASE WHEN x.direction='out' THEN x.amount-COALESCE(s.allocated,0) ELSE 0 END clearing,j.id journal_id
-   FROM bank_transactions x JOIN bank_accounts b ON b.id=x.bank_id LEFT JOIN (SELECT bank_tx_id,COUNT(*) allocations,SUM(amount) allocated FROM payment_settlements GROUP BY bank_tx_id) s ON s.bank_tx_id=x.id
-   LEFT JOIN posting_events e ON e.bank_tx_id=x.id LEFT JOIN journal_entries j ON j.event_id=e.id WHERE b.unit_code=? ORDER BY x.id DESC`,
+   FROM mutasi_bank x JOIN kas_bank b ON b.id=x.bank_id LEFT JOIN (SELECT bank_tx_id,COUNT(*) allocations,SUM(amount) allocated FROM pembayaran GROUP BY bank_tx_id) s ON s.bank_tx_id=x.id
+   LEFT JOIN pencatatan_transaksi e ON e.bank_tx_id=x.id LEFT JOIN jurnal j ON j.event_id=e.id WHERE b.unit_code=? ORDER BY x.id DESC`,
 				[a.unit],
 			);
 			const destinations = await db.query(
-				"SELECT id,kind,payee,vendor_id,employee_id,CONCAT('••••',RIGHT(destination,4)) masked FROM payment_destinations WHERE unit_code=? ORDER BY payee",
+				"SELECT id,kind,payee,vendor_id,employee_id,CONCAT('••••',RIGHT(destination,4)) masked FROM tujuan_pembayaran WHERE unit_code=? ORDER BY payee",
 				[a.unit],
 			);
 			const employees = await db.query(
-				"SELECT id,name,number FROM employees WHERE unit_code=? AND (user_id IS NULL OR user_id<>?) ORDER BY number",
+				"SELECT id,name,number FROM karyawan WHERE unit_code=? AND (user_id IS NULL OR user_id<>?) ORDER BY number",
 				[a.unit,a.id],
 			);
 			return {
@@ -517,7 +517,7 @@ export function financeRoutes(app: App, pool: Pool) {
 				code = reference(b.code);
 			if (code.length > 32) fail(422, "Kode rekening maksimal 32 karakter.");
 			const r = await db.query(
-				"INSERT INTO bank_accounts(unit_code,code,name) VALUES(?,?,?)",
+				"INSERT INTO kas_bank(unit_code,code,name) VALUES(?,?,?)",
 				[a.unit, code, str(b.name, 100)],
 			);
 			return { id: Number(r.insertId) };
@@ -541,13 +541,13 @@ export function financeRoutes(app: App, pool: Pool) {
 			if (kind === "AP") {
 				vendor = (await master(db, a, b.vendorId, "party")).id;
 				const [m] = await db.query(
-					"SELECT name FROM master_records WHERE id=?",
+					"SELECT name FROM data_induk WHERE id=?",
 					[vendor],
 				);
 				payee = m.name;
 			} else if (kind === "SALARY") {
 				const [e] = await db.query(
-					"SELECT id,name,user_id FROM employees WHERE id=? AND unit_code=?",
+					"SELECT id,name,user_id FROM karyawan WHERE id=? AND unit_code=?",
 					[id(b.employeeId), a.unit],
 				);
 				if (!e) fail(404, "Karyawan tidak ditemukan.");
@@ -556,7 +556,7 @@ export function financeRoutes(app: App, pool: Pool) {
 				payee = e.name;
 			} else payee = str(b.payee);
 			const r = await db.query(
-				"INSERT INTO payment_destinations(unit_code,kind,vendor_id,employee_id,payee,destination,verified_by) VALUES(?,?,?,?,?,?,?)",
+				"INSERT INTO tujuan_pembayaran(unit_code,kind,vendor_id,employee_id,payee,destination,verified_by) VALUES(?,?,?,?,?,?,?)",
 				[a.unit, kind, vendor, employee, payee, str(b.destination), a.id],
 			);
 			await audit(db, a, "finance.destination", String(r.insertId));
@@ -569,7 +569,7 @@ export function financeRoutes(app: App, pool: Pool) {
 				account = await bank(db, a, id(b.bankId)),
 				ref = reference(b.reference);
 			const r = await db.query(
-				"INSERT INTO payment_vouchers(unit_code,bank_id,reference,created_by) VALUES(?,?,?,?)",
+				"INSERT INTO voucher_pembayaran(unit_code,bank_id,reference,created_by) VALUES(?,?,?,?)",
 				[a.unit, account.id, ref, a.id],
 			);
 			for (const l of rows(b.lines)) {
@@ -578,13 +578,13 @@ export function financeRoutes(app: App, pool: Pool) {
 				if (amount > cents(item.outstanding_amount, true))
 					fail(409, "Jumlah melebihi sisa kewajiban.");
 				const [source] = await db.query(
-					`SELECT p.vendor_id,l.employee_id,emp.user_id FROM posting_events e LEFT JOIN purchase_documents p ON p.id=e.purchase_id LEFT JOIN master_records m ON m.id=p.vendor_id
-     LEFT JOIN payroll_lines l ON l.run_id=e.payroll_id AND l.id=? LEFT JOIN employees emp ON emp.id=l.employee_id WHERE e.id=?`,
+					`SELECT p.vendor_id,l.employee_id,emp.user_id FROM pencatatan_transaksi e LEFT JOIN dokumen_pengadaan p ON p.id=e.purchase_id LEFT JOIN data_induk m ON m.id=p.vendor_id
+     LEFT JOIN rincian_penggajian l ON l.run_id=e.payroll_id AND l.id=? LEFT JOIN karyawan emp ON emp.id=l.employee_id WHERE e.id=?`,
 					[item.source_line, item.event_id],
 				);
 				if(item.kind==="SALARY")independentRecipient(a,source?.user_id);
 				const [target] = await db.query(
-					"SELECT * FROM payment_destinations WHERE id=? AND unit_code=? AND kind=?",
+					"SELECT * FROM tujuan_pembayaran WHERE id=? AND unit_code=? AND kind=?",
 					[id(l.destinationId), a.unit, item.kind],
 				);
 				if (
@@ -594,7 +594,7 @@ export function financeRoutes(app: App, pool: Pool) {
 				)
 					fail(422, "Rekening tujuan belum terverifikasi untuk kewajiban ini.");
 				await db.query(
-					"INSERT INTO payment_lines(voucher_id,open_item_id,payee,destination,amount) VALUES(?,?,?,?,?)",
+					"INSERT INTO rincian_voucher_pembayaran(voucher_id,open_item_id,payee,destination,amount) VALUES(?,?,?,?,?)",
 					[
 						r.insertId,
 						item.id,
@@ -612,7 +612,7 @@ export function financeRoutes(app: App, pool: Pool) {
 		run(req, "finance.approve", async (db, a) => {
 			const [v] = await db.query(
 				`SELECT v.id,v.created_by,v.state,v.version,${voucherContainsOwnSalary} AS is_self
-       FROM payment_vouchers v WHERE v.unit_code=? AND v.id=? FOR UPDATE`,
+       FROM voucher_pembayaran v WHERE v.unit_code=? AND v.id=? FOR UPDATE`,
     [a.id,a.unit,key(req)],
 			);
 			if (!v) fail(404, "Voucher tidak ditemukan.");
@@ -621,7 +621,7 @@ export function financeRoutes(app: App, pool: Pool) {
 			if (v.state !== "submitted" || v.created_by === a.id)
 				fail(409, "Voucher memerlukan persetujuan pengguna lain.");
 			await db.query(
-				"UPDATE payment_vouchers SET state='approved',version=version+1 WHERE id=?",
+				"UPDATE voucher_pembayaran SET state='approved',version=version+1 WHERE id=?",
 				[v.id],
 			);
 			await audit(

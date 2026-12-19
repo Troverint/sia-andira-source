@@ -65,7 +65,7 @@ await assert.rejects(post("hrd","support/candidate",candidate),/409/);
 await assert.rejects(act("hrga",id,"approve"),/403/);
 await act("manajer",id,"consider");
 await act("manajer",id,"consider");
-assert.equal(DB.db.prepare("SELECT version FROM hr_records WHERE id=?").get(id).version,2);
+assert.equal(DB.db.prepare("SELECT version FROM dokumen_sdm WHERE id=?").get(id).version,2);
 await act("manajer",id,"approve",{version:2});
 const a=await post("hrd","support/candidate",candidate);
 const b=await post("hrd","support/candidate",{...candidate,title:"Pelamar B",reference:"LMR-02"});
@@ -91,14 +91,14 @@ const result=await post("hrga","support",undefined);
 const terms=result.terms.find(t=>t.employeeId===hired.employeeId);
 assert.equal(terms.grade,"G3");assert.equal(terms.salary,"5500000.00");
 assert.deepEqual((await post("mandor","support",undefined)).terms,[]);
-const agreement={reference:"KTR-01",day:"2027-03-01",employeeId:hired.employeeId,centerId:DB.db.prepare("SELECT id FROM master_records WHERE kind='cost_center' AND unit_code='PKS' AND active=1").get().id,grade:terms.grade,title:terms.title,salary:terms.salary,contractType:"PKWT",months:"12"};
+const agreement={reference:"KTR-01",day:"2027-03-01",employeeId:hired.employeeId,centerId:DB.db.prepare("SELECT id FROM data_induk WHERE kind='cost_center' AND unit_code='PKS' AND active=1").get().id,grade:terms.grade,title:terms.title,salary:terms.salary,contractType:"PKWT",months:"12"};
 for(const data of [{salary:"1"},{title:"Direktur"},{grade:"G4"},{end:"2028-02-28"}])await assert.rejects(post("hrga","support/contract",{...agreement,...data}),/409/);
 await assert.rejects(post("hrga","hr/employees/"+hired.employeeId+"/placements",{...agreement,starts:agreement.day}),/409/);
 const doc=await post("hrga","support/contract",agreement);
 assert.equal((await post("hrga","support/records/"+doc.id,undefined)).details.end,"2028-02-29");
 await assert.rejects(act("hrd",a.id,"deactivate",{version:8}),/409/);
 await act("hrd",doc.id,"approve",{day:agreement.day});
-const place=DB.db.prepare("SELECT * FROM employee_placements WHERE employee_id=?").get(hired.employeeId);
+const place=DB.db.prepare("SELECT * FROM penempatan_karyawan WHERE employee_id=?").get(hired.employeeId);
 assert.equal(Number(place.monthly_salary),5500000);
 assert.equal(place.ends,"2028-02-29");
 await assert.rejects(act("hrd",a.id,"deactivate",{version:8}),/409/);
@@ -130,8 +130,8 @@ assert.match(metrics("900.001","200","50").warning,/Kapasitas/);
 assert.match(metrics("900","1000","0.001").warning,/melebihi berat/);
 assert.match(metrics("900","0","0").warning,/lebih dari nol/);
 assert.equal(metrics("900","999","1").warning,"");
-for(const [,,role] of fixture.users){
- const rights=fixture.role_permissions.filter(r=>r[0]===role).map(r=>r[1]);
+for(const [,,role] of fixture.pengguna){
+ const rights=fixture.hak_akses.filter(r=>r[0]===role).map(r=>r[1]);
  const tabs=allowedTabs(rights);
  for(const {entries} of menuFor(role,tabs)){
   for(const entry of entries){

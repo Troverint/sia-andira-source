@@ -26,11 +26,11 @@ const token = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
 		const db = pool.database;
 		const result = await db.batch([
 			db.prepare(
-				"DELETE FROM sessions WHERE expires_at<=CURRENT_TIMESTAMP OR revoked=1",
+				"DELETE FROM sesi WHERE expires_at<=CURRENT_TIMESTAMP OR revoked=1",
 			),
 			db
 				.prepare(
-					"INSERT INTO sessions(token_hash,user_id,role_code,unit_code,expires_at) SELECT ?,u.id,g.role_code,g.unit_code,datetime('now','+8 hours') FROM users u JOIN user_roles g ON u.id=g.user_id WHERE u.active=1 AND u.email=? AND g.role_code=? AND g.unit_code='PKS'",
+					"INSERT INTO sesi(token_hash,user_id,role_code,unit_code,expires_at) SELECT ?,u.id,g.role_code,g.unit_code,datetime('now','+8 hours') FROM pengguna u JOIN peran_pengguna g ON u.id=g.user_id WHERE u.active=1 AND u.email=? AND g.role_code=? AND g.unit_code='PKS'",
 				)
 				.bind(digest(req.salesPartner?"sales-partner:"+token:token), role + "@andira.test", role),
 		]);
@@ -51,7 +51,7 @@ const token = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
 			return {
 				...a,
 				assignments: await db.query(
-					"SELECT role_code role,unit_code unit FROM user_roles WHERE user_id=?",
+					"SELECT role_code role,unit_code unit FROM peran_pengguna WHERE user_id=?",
 					[a.id],
 				),
 			};
@@ -61,7 +61,7 @@ const token = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
 		const { role, unit } = body(req);
 		const result = await pool.database
 			.prepare(
-				"UPDATE sessions SET role_code=?,unit_code=? WHERE token_hash=? AND revoked=0 AND expires_at>CURRENT_TIMESTAMP AND EXISTS (SELECT 1 FROM user_roles g WHERE g.user_id=sessions.user_id AND g.role_code=? AND g.unit_code=?)",
+				"UPDATE sesi SET role_code=?,unit_code=? WHERE token_hash=? AND revoked=0 AND expires_at>CURRENT_TIMESTAMP AND EXISTS (SELECT 1 FROM peran_pengguna g WHERE g.user_id=sesi.user_id AND g.role_code=? AND g.unit_code=?)",
 			)
 			.bind(str(role), str(unit), digest(sessionToken(req)), role, unit)
 			.run();
@@ -73,7 +73,7 @@ const token = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
 	);
 	app.post("/auth/logout", async (req, reply) => {
 		await pool.database
-			.prepare("DELETE FROM sessions WHERE token_hash=?")
+			.prepare("DELETE FROM sesi WHERE token_hash=?")
 			.bind(digest(sessionToken(req)))
 			.run();
 		if (req.pagesClient) return { ok: true };

@@ -26,7 +26,7 @@ export async function inspectOutput(db: DB, a: Actor, b: Input) {
 	if (!["hold", "release", "downgrade", "scrap", "rework"].includes(kind))
 		fail(422, "Disposisi tidak dikenal.");
 	const [o] = await db.query(
-		"SELECT o.* FROM production_outputs o JOIN payroll_batches p ON p.id=o.batch_id WHERE o.id=? AND p.unit_code=? FOR UPDATE",
+		"SELECT o.* FROM hasil_produksi o JOIN batch_biaya_tenaga_kerja p ON p.id=o.batch_id WHERE o.id=? AND p.unit_code=? FOR UPDATE",
 		[output, a.unit],
 	);
 	if (!o) fail(404, "Lot hasil tidak ditemukan.");
@@ -89,7 +89,7 @@ export async function inspectOutput(db: DB, a: Actor, b: Input) {
 					]),
 				);
 			await db.query(
-				"UPDATE production_outputs SET processed=processed+? WHERE id=?",
+				"UPDATE hasil_produksi SET processed=processed+? WHERE id=?",
 				[decimal(q, 3), output],
 			);
 		},

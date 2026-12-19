@@ -26,7 +26,7 @@ async function newFund(
 	kind: string,
 	amount: bigint,
 ) {
-	await c.db.query("INSERT INTO sales_funds VALUES(?,?,?,?,?,?,?)", [
+	await c.db.query("INSERT INTO dana_pelanggan VALUES(?,?,?,?,?,?,?)", [
 		c.doc,
 		customer,
 		orderId,
@@ -35,7 +35,7 @@ async function newFund(
 		decimal(amount),
 		decimal(amount),
 	]);
-	await c.db.query("INSERT INTO sales_fund_changes VALUES(?,?,?)", [
+	await c.db.query("INSERT INTO mutasi_dana_pelanggan VALUES(?,?,?)", [
 		c.doc,
 		c.doc,
 		decimal(amount),
@@ -78,12 +78,12 @@ export async function receipt(c: Ctx) {
 async function fund(c: Ctx, key: unknown) {
 	const d = await source(c, key, ["receipts", "classify", "credit-approve"]);
 	const [f] = await c.db.query(
-		"SELECT * FROM sales_funds WHERE id=? FOR UPDATE",
+		"SELECT * FROM dana_pelanggan WHERE id=? FOR UPDATE",
 		[d.id],
 	);
 	if (!f) fail(404, "Saldo dana tidak ditemukan.");
 	const [later] = await c.db.query(
-		"SELECT 1 FROM sales_fund_changes x JOIN sales_documents d ON d.id=x.doc_id WHERE x.fund_id=? AND d.day>? LIMIT 1",
+		"SELECT 1 FROM mutasi_dana_pelanggan x JOIN dokumen_penjualan d ON d.id=x.doc_id WHERE x.fund_id=? AND d.day>? LIMIT 1",
 		[f.id, c.day],
 	);
 	if (later) fail(409, "Tanggal mendahului perubahan dana.");
@@ -91,11 +91,11 @@ async function fund(c: Ctx, key: unknown) {
 }
 async function change(c: Ctx, key: number, delta: bigint) {
 	const r = await c.db.query(
-		"UPDATE sales_funds SET remaining=remaining+CAST(? AS DECIMAL(18,2)) WHERE id=? AND remaining+CAST(? AS DECIMAL(18,2)) BETWEEN 0 AND amount",
+		"UPDATE dana_pelanggan SET remaining=remaining+CAST(? AS DECIMAL(18,2)) WHERE id=? AND remaining+CAST(? AS DECIMAL(18,2)) BETWEEN 0 AND amount",
 		[decimal(delta), key, decimal(delta)],
 	);
 	if (!r.affectedRows) fail(409, "Saldo dana tidak mencukupi.");
-	await c.db.query("INSERT INTO sales_fund_changes VALUES(?,?,?)", [
+	await c.db.query("INSERT INTO mutasi_dana_pelanggan VALUES(?,?,?)", [
 		c.doc,
 		key,
 		decimal(delta),
@@ -107,7 +107,7 @@ async function free(
 	amount: bigint,
 ) {
 	const [r] = await c.db.query(
-		"SELECT COALESCE(SUM(amount),0) held FROM sales_refunds WHERE fund_id=? AND approved_doc IS NOT NULL AND paid_tx IS NULL",
+		"SELECT COALESCE(SUM(amount),0) held FROM pengembalian_dana WHERE fund_id=? AND approved_doc IS NOT NULL AND paid_tx IS NULL",
 		[f.id],
 	);
 	if (amount + cents(r.held, true) > cents(f.remaining, true))
@@ -140,11 +140,11 @@ export async function allocate(c: Ctx) {
 	await free(c, f, amount);
 	if (f.kind === "deposit") {
 		const [limit] = await c.db.query(
-			"SELECT COALESCE(SUM(il.net+il.tax-il.credited_net-il.credited_tax),0) cap FROM sales_invoice_lines il JOIN sales_lines l ON l.id=il.line_id WHERE invoice_id=? AND order_id=?",
+			"SELECT COALESCE(SUM(il.net+il.tax-il.credited_net-il.credited_tax),0) cap FROM rincian_faktur_penjualan il JOIN rincian_pesanan_penjualan l ON l.id=il.line_id WHERE invoice_id=? AND order_id=?",
 			[i.id, f.order_id],
 		);
 		const [used] = await c.db.query(
-			"SELECT COALESCE(SUM(a.amount),0) paid FROM sales_allocations a JOIN sales_funds f ON f.id=a.fund_id WHERE a.invoice_id=? AND f.order_id=? AND a.reversed_by IS NULL",
+			"SELECT COALESCE(SUM(a.amount),0) paid FROM alokasi_pembayaran a JOIN dana_pelanggan f ON f.id=a.fund_id WHERE a.invoice_id=? AND f.order_id=? AND a.reversed_by IS NULL",
 			[i.id, f.order_id],
 		);
 		if (cents(used.paid, true) + amount > cents(limit.cap, true))
@@ -152,7 +152,7 @@ export async function allocate(c: Ctx) {
 	}
 	await change(c, f.id, -amount);
 	await arChange(c, i.id, i.open_item_id, -amount);
-	await c.db.query("INSERT INTO sales_allocations VALUES(?,?,?,?,NULL)", [
+	await c.db.query("INSERT INTO alokasi_pembayaran VALUES(?,?,?,?,NULL)", [
 		c.doc,
 		i.id,
 		f.id,
@@ -170,7 +170,7 @@ export async function reverse(c: Ctx) {
 	const d = await source(c, c.b.allocationId, ["allocate"]);
 	str(c.b.reason);
 	const [a] = await c.db.query(
-		"SELECT * FROM sales_allocations WHERE id=? FOR UPDATE",
+		"SELECT * FROM alokasi_pembayaran WHERE id=? FOR UPDATE",
 		[d.id],
 	);
 	if (a.reversed_by) fail(409, "Alokasi sudah dibalik.");
@@ -179,7 +179,7 @@ export async function reverse(c: Ctx) {
 		amount = cents(a.amount);
 	await arChange(c, i.id, i.open_item_id, amount);
 	await change(c, f.id, amount);
-	await c.db.query("UPDATE sales_allocations SET reversed_by=? WHERE id=?", [
+	await c.db.query("UPDATE alokasi_pembayaran SET reversed_by=? WHERE id=?", [
 		c.doc,
 		d.id,
 	]);
@@ -200,7 +200,7 @@ export async function refundRequest(c: Ctx) {
 	str(c.b.reason);
 	if (f.kind === "deposit") {
 		const [unfinished] = await c.db.query(
-			"SELECT id FROM sales_lines WHERE order_id=? AND qty>controlled+cancelled LIMIT 1",
+			"SELECT id FROM rincian_pesanan_penjualan WHERE order_id=? AND qty>controlled+cancelled LIMIT 1",
 			[f.order_id],
 		);
 		if (unfinished)
@@ -208,14 +208,14 @@ export async function refundRequest(c: Ctx) {
 	}
 	await free(c, f, amt);
 	await c.db.query(
-		"INSERT INTO sales_refunds(id,fund_id,bank_id,amount,destination) VALUES(?,?,?,?,?)",
+		"INSERT INTO pengembalian_dana(id,fund_id,bank_id,amount,destination) VALUES(?,?,?,?,?)",
 		[c.doc, f.id, ba.id, decimal(amt), cust.destination],
 	);
 }
 export async function refund(c: Ctx, approve: boolean) {
 	const d = await source(c, c.b.refundId, ["refund-requests"]),
 		[r] = await c.db.query(
-			"SELECT * FROM sales_refunds WHERE id=? FOR UPDATE",
+			"SELECT * FROM pengembalian_dana WHERE id=? FOR UPDATE",
 			[d.id],
 		);
 	const f = await fund(c, r.fund_id),
@@ -226,11 +226,11 @@ export async function refund(c: Ctx, approve: boolean) {
 			fail(409, "Refund perlu persetujuan terpisah.");
 		await free(c, f, amount);
 		const reserve = await c.db.query(
-			"UPDATE bank_accounts SET reserved=reserved+? WHERE id=? AND book_balance-reserved>=?",
+			"UPDATE kas_bank SET reserved=reserved+? WHERE id=? AND book_balance-reserved>=?",
 			[r.amount, ba.id, r.amount],
 		);
 		if (!reserve.affectedRows) fail(409, "Dana bank tidak cukup.");
-		await c.db.query("UPDATE sales_refunds SET approved_doc=? WHERE id=?", [
+		await c.db.query("UPDATE pengembalian_dana SET approved_doc=? WHERE id=?", [
 			c.doc,
 			d.id,
 		]);
@@ -259,7 +259,7 @@ export async function refund(c: Ctx, approve: boolean) {
 		true,
 	);
 	await change(c, f.id, -amount);
-	await c.db.query("UPDATE sales_refunds SET paid_tx=? WHERE id=?", [tx, r.id]);
+	await c.db.query("UPDATE pengembalian_dana SET paid_tx=? WHERE id=?", [tx, r.id]);
 	await journal(
 		c,
 		new Map([

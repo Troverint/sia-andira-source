@@ -22,35 +22,51 @@ for(const file of readdirSync("drizzle").filter(f=>f.endsWith(".sql") && f<"0004
  old.prepare("INSERT INTO local_migrations VALUES(?)").run(file);
 }
 old.exec("BEGIN; INSERT INTO demo_state (id,revision) VALUES (1,7)");
-for(const [table,rows] of Object.entries(fixture)){
+const namaLama = new Map([...readFileSync("drizzle/0005_nama_tabel_indonesia.sql","utf8").matchAll(/ALTER TABLE "(\w+)" RENAME TO "(\w+)"/g)].map(([,lama,baru])=>[baru,lama]));
+for(const [nama,rows] of Object.entries(fixture)){
+ const table=namaLama.get(nama);
+ assert.ok(table,nama);
  const fields=old.prepare("PRAGMA table_info("+table+")").all().map(row=>row.name);
  const insert=old.prepare("INSERT INTO "+table+" VALUES("+fields.map(()=>"?").join(",")+")");
  for(const row of rows){
   if(table==="user_roles" && row[1]==="akuntansi" && row[2]==="KEBUN")continue;
-  const values=fields.map(name=>row[metadata[table].fields.indexOf(name)]??null);
+  const values=fields.map(name=>row[metadata[nama].fields.indexOf(name)]??null);
   if(table==="production_batches")values[fields.indexOf("shift_name")]="Pagi";
   insert.run(...values);
  }
 }
 old.exec("COMMIT");
-const history=db=>["journal_entries","journal_lines","stock_movements","open_items","bank_accounts","payroll_lines","production_batches"].map(t=>db.prepare("SELECT * FROM "+t+" ORDER BY rowid").all());
-const original=history(old);
+const legacyHistory=db=>["journal_entries","journal_lines","stock_movements","open_items","bank_accounts","payroll_lines","production_batches"].map(t=>db.prepare("SELECT * FROM "+t+" ORDER BY rowid").all());
+const history=db=>["jurnal","jurnal_baris","mutasi_persediaan","utang_piutang","kas_bank","rincian_penggajian","batch_produksi"].map(t=>db.prepare("SELECT * FROM "+t+" ORDER BY rowid").all());
+const original=legacyHistory(old);
 old.close();
 for(let i=0;i<2;i++){
  const {db}=database(legacyFile);
  assert.deepEqual(history(db),original);
- assert.equal(db.prepare("SELECT revision FROM demo_state").get().revision,7);
- for(const name of ["employees","payroll_runs"]){
-  for(const prefix of ["","stage_"]){
+ const daftarTabel=new Set(db.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all().map(r=>r.name));
+ for(const [baru,lama] of namaLama){
+  assert.ok(daftarTabel.has(baru),baru);
+  assert.ok(!daftarTabel.has(lama),lama);
+ }
+ for(const [nama,info] of Object.entries(metadata)){
+  for(const tabel of [nama,"sementara_"+nama]){
+   if(tabel!==nama&&!daftarTabel.has(tabel))continue;
+   assert.deepEqual(db.prepare('PRAGMA table_info("'+tabel+'")').all().map(r=>r.name),info.fields,tabel);
+  }
+ }
+
+ assert.equal(db.prepare("SELECT revision FROM status_demo").get().revision,7);
+ for(const name of ["karyawan","penggajian"]){
+  for(const prefix of ["","sementara_"]){
    const names=db.prepare("PRAGMA table_info("+prefix+name+")").all().map(f=>f.name);
    assert.deepEqual(names,metadata[name].fields);
   }
  }
- assert.equal(db.prepare("SELECT count(*) n FROM user_roles WHERE role_code='akuntansi' AND unit_code='KEBUN'").get().n,1);
- assert.equal(db.prepare("SELECT COUNT(*) n FROM users WHERE password_hash IS NULL").get().n,15);
+ assert.equal(db.prepare("SELECT count(*) n FROM peran_pengguna WHERE role_code='akuntansi' AND unit_code='KEBUN'").get().n,1);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM pengguna WHERE password_hash IS NULL").get().n,15);
  assert.equal(db.prepare("pragma foreign_key_check").all().length,0);
- db.exec("BEGIN; UPDATE employees SET user_id=5 WHERE id=1");
- assert.throws(()=>db.exec("UPDATE employees SET user_id=5 WHERE id=2"),/UNIQUE/);
+ db.exec("BEGIN; UPDATE karyawan SET user_id=5 WHERE id=1");
+ assert.throws(()=>db.exec("UPDATE karyawan SET user_id=5 WHERE id=2"),/UNIQUE/);
  db.exec("ROLLBACK");
  db.close();
 }
@@ -109,7 +125,7 @@ function link(number,role,apply=false) {
  return spawnSync(process.execPath,["link-employee.mjs","PKS",number,role,...(apply?["--apply"]:[])],{encoding:"utf8",env:{...process.env,DATA_DIR:dir}});
 }
 const checkDB=new DatabaseSync(join(dir,"andira.sqlite"),{readOnly:true});
-const snap=()=>checkDB.prepare("SELECT user_id,revision FROM employees CROSS JOIN demo_state WHERE number='DEMO-PKS-01'").get();
+const snap=()=>checkDB.prepare("SELECT user_id,revision FROM karyawan CROSS JOIN status_demo WHERE number='DEMO-PKS-01'").get();
 const beforeLink=snap();
 assert.equal(link("DEMO-PKS-01","finance").status,0);
 assert.deepEqual(snap(),beforeLink);

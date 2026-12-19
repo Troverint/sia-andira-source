@@ -13,7 +13,7 @@ import {
 import { lockPeriod } from "../m3/shared.ts";
 export async function code(db: DB, a: Actor, kind: string, name: string) {
 	const [m] = await db.query(
-		"SELECT id FROM master_records WHERE kind=? AND code=? AND unit_code=? AND active=1 LOCK IN SHARE MODE",
+		"SELECT id FROM data_induk WHERE kind=? AND code=? AND unit_code=? AND active=1 LOCK IN SHARE MODE",
 		[kind, name, a.unit],
 	);
 	if (!m) fail(422, `Master belum tersedia: ${name}`);
@@ -21,7 +21,7 @@ export async function code(db: DB, a: Actor, kind: string, name: string) {
 }
 export async function batch(db: DB, a: Actor, id: number) {
 	const [r] = await db.query(
-		"SELECT b.*,DATE_FORMAT(b.day,'%Y-%m-%d') business_day,p.reference,p.unit_code FROM production_batches b JOIN payroll_batches p ON p.id=b.id WHERE b.id=? AND p.unit_code=? FOR UPDATE",
+		"SELECT b.*,DATE_FORMAT(b.day,'%Y-%m-%d') business_day,p.reference,p.unit_code FROM batch_produksi b JOIN batch_biaya_tenaga_kerja p ON p.id=b.id WHERE b.id=? AND p.unit_code=? FOR UPDATE",
 		[id, a.unit],
 	);
 	if (!r) fail(404, "Batch tidak ditemukan.");
@@ -32,7 +32,7 @@ export function signed(s: string) {
 }
 export async function balance(db: DB, item: number, loc: number, lot: string) {
 	const [r] = await db.query(
-		"SELECT qty,amount FROM stock_balances WHERE item_id=? AND location_id=? AND lot=? FOR UPDATE",
+		"SELECT qty,amount FROM persediaan WHERE item_id=? AND location_id=? AND lot=? FOR UPDATE",
 		[item, loc, lot],
 	);
 	return { qty: qty(r?.qty ?? "0", true), value: signed(r?.amount ?? "0") };
@@ -55,16 +55,16 @@ export async function move(
 	// Assign the actual signed delta only after locking the unique balance row.
 	if (q < 0n || (q === 0n && v < 0n))
 		await db.query(
-			"UPDATE stock_balances SET qty=qty+?,amount=amount+? WHERE item_id=? AND location_id=? AND lot=?",
+			"UPDATE persediaan SET qty=qty+?,amount=amount+? WHERE item_id=? AND location_id=? AND lot=?",
 			[decimal(q, 3), decimal(v), item, loc, lot],
 		);
 	else
 		await db.query(
-			"INSERT INTO stock_balances VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty),amount=amount+VALUES(amount)",
+			"INSERT INTO persediaan VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty),amount=amount+VALUES(amount)",
 			[item, loc, lot, decimal(q, 3), decimal(v)],
 		);
 	await db.query(
-		"INSERT INTO stock_movements(event_id,line_no,item_id,location_id,lot,qty,amount) VALUES(?,?,?,?,?,?,?)",
+		"INSERT INTO mutasi_persediaan(event_id,line_no,item_id,location_id,lot,qty,amount) VALUES(?,?,?,?,?,?,?)",
 		[event, line, item, loc, lot, decimal(q, 3), decimal(v)],
 	);
 }
@@ -88,9 +88,9 @@ export async function action(
 			.update(JSON.stringify([kind, b]))
 			.digest("hex");
 	// Lock the owning unit to serialize same-source retries even when the reference row does not exist yet.
-	await db.query("SELECT code FROM units WHERE code=? FOR UPDATE", [a.unit]);
+	await db.query("SELECT code FROM unit_kerja WHERE code=? FOR UPDATE", [a.unit]);
 	const [old] = await db.query(
-		"SELECT x.id,x.payload_hash,e.id event FROM production_actions x JOIN posting_events e ON e.production_id=x.id WHERE x.unit_code=? AND x.reference=?",
+		"SELECT x.id,x.payload_hash,e.id event FROM tindakan_produksi x JOIN pencatatan_transaksi e ON e.production_id=x.id WHERE x.unit_code=? AND x.reference=?",
 		[a.unit, ref],
 	);
 	if (old) {
@@ -101,7 +101,7 @@ export async function action(
 	await lockPeriod(db, day);
 	if (fields.batch) await checkBatchDate(db, fields.batch, day);
 	const x = await db.query(
-		"INSERT INTO production_actions(unit_code,reference,payload_hash,kind,day,actor_id,batch_id,output_id,inspection_id,quantity,amount,note,details) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		"INSERT INTO tindakan_produksi(unit_code,reference,payload_hash,kind,day,actor_id,batch_id,output_id,inspection_id,quantity,amount,note,details) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
 		[
 			a.unit,
 			ref,
@@ -119,7 +119,7 @@ export async function action(
 		],
 	);
 	const event = await db.query(
-		"INSERT INTO posting_events(production_id) VALUES(?)",
+		"INSERT INTO pencatatan_transaksi(production_id) VALUES(?)",
 		[x.insertId],
 	);
 	await fn(Number(x.insertId), Number(event.insertId));

@@ -16,21 +16,21 @@ export async function m3PeriodHasDifferences(
    SUM(CASE m.code WHEN '2202' THEN l.credit-l.debit ELSE 0 END) deduction,
    SUM(CASE WHEN m.code IN ('1311','5201','5202') THEN l.debit-l.credit ELSE 0 END) cost,
    SUM(CASE WHEN m.code IN ('2101','2201','2202') THEN l.debit-l.credit ELSE 0 END) paid
-  FROM journal_entries j JOIN journal_lines l ON l.journal_id=j.id JOIN master_records m ON m.id=l.account_id
+  FROM jurnal j JOIN jurnal_baris l ON l.journal_id=j.id JOIN data_induk m ON m.id=l.account_id
   WHERE j.effective_date>=CONCAT(?,'-01') AND j.effective_date<DATE_ADD(CONCAT(?,'-01'),INTERVAL 1 MONTH)
   GROUP BY j.event_id
  ),
  payroll AS (
-  SELECT run_id,SUM(gross) gross,SUM(take_home) salary,SUM(withholding) deduction FROM payroll_lines GROUP BY run_id
+  SELECT run_id,SUM(gross) gross,SUM(take_home) salary,SUM(withholding) deduction FROM rincian_penggajian GROUP BY run_id
  ),
  liability AS (
   SELECT event_id,SUM(CASE kind WHEN 'SALARY' THEN original_amount ELSE 0 END) salary,
-   SUM(CASE kind WHEN 'DEDUCTION' THEN original_amount ELSE 0 END) deduction FROM open_items GROUP BY event_id
+   SUM(CASE kind WHEN 'DEDUCTION' THEN original_amount ELSE 0 END) deduction FROM utang_piutang GROUP BY event_id
  )
- SELECT e.id FROM posting_events e
- LEFT JOIN payroll_corrections c ON c.id=e.correction_id LEFT JOIN payroll_runs r ON r.id=e.payroll_id LEFT JOIN payroll p ON p.run_id=r.id
- LEFT JOIN bank_transactions b ON b.id=e.bank_tx_id
- LEFT JOIN payment_settlements s ON s.id=e.settlement_id LEFT JOIN bank_transactions x ON x.id=s.bank_tx_id
+ SELECT e.id FROM pencatatan_transaksi e
+ LEFT JOIN koreksi_penggajian c ON c.id=e.correction_id LEFT JOIN penggajian r ON r.id=e.payroll_id LEFT JOIN payroll p ON p.run_id=r.id
+ LEFT JOIN mutasi_bank b ON b.id=e.bank_tx_id
+ LEFT JOIN pembayaran s ON s.id=e.settlement_id LEFT JOIN mutasi_bank x ON x.id=s.bank_tx_id
  LEFT JOIN journal j ON j.event_id=e.id LEFT JOIN liability o ON o.event_id=e.id
  WHERE DATE_FORMAT(COALESCE(c.posting_date,r.posting_date,b.posting_date,s.posting_date,x.posting_date),'%Y-%m')=? AND
  (j.event_id IS NULL OR j.net<>0
@@ -43,14 +43,14 @@ export async function m3PeriodHasDifferences(
 	);
 	if (issues.length) return true;
 	const differences = await db.query(
-		`SELECT c.id FROM payroll_corrections c
- LEFT JOIN posting_events e ON e.correction_id=c.id
- JOIN posting_events origin ON origin.payroll_id=c.run_id
+		`SELECT c.id FROM koreksi_penggajian c
+ LEFT JOIN pencatatan_transaksi e ON e.correction_id=c.id
+ JOIN pencatatan_transaksi origin ON origin.payroll_id=c.run_id
  WHERE c.state='posted' AND c.posting_date>=CONCAT(?,'-01') AND c.posting_date<DATE_ADD(CONCAT(?,'-01'), INTERVAL 1 MONTH)
  AND (e.id IS NULL OR EXISTS(
- SELECT 1 FROM open_items o WHERE o.event_id=origin.id AND o.source_line=c.line_id AND o.kind IN ('SALARY','DEDUCTION') AND (
- o.adjustment_amount<>(SELECT SUM(IF(o.kind='SALARY',p.salary_delta,p.tax_delta)) FROM payroll_corrections p WHERE p.line_id=c.line_id AND p.state='posted')
- OR o.outstanding_amount<>o.original_amount+o.adjustment_amount-(SELECT COALESCE(SUM(s.amount),0) FROM payment_settlements s WHERE s.open_item_id=o.id)
+ SELECT 1 FROM utang_piutang o WHERE o.event_id=origin.id AND o.source_line=c.line_id AND o.kind IN ('SALARY','DEDUCTION') AND (
+ o.adjustment_amount<>(SELECT SUM(IF(o.kind='SALARY',p.salary_delta,p.tax_delta)) FROM koreksi_penggajian p WHERE p.line_id=c.line_id AND p.state='posted')
+ OR o.outstanding_amount<>o.original_amount+o.adjustment_amount-(SELECT COALESCE(SUM(s.amount),0) FROM pembayaran s WHERE s.open_item_id=o.id)
  ))) LIMIT 1`,
 		[month, month],
 	);

@@ -9,9 +9,9 @@ export async function checkLotDate(
 	day: string,
 ) {
 	const [later] = await db.query(
-		`SELECT m.event_id FROM stock_movements m JOIN posting_events e ON e.id=m.event_id
- LEFT JOIN production_actions x ON x.id=e.production_id LEFT JOIN journal_entries j ON j.event_id=e.id
- LEFT JOIN sales_documents sd ON sd.id=e.sale_id WHERE m.item_id=? AND m.location_id=? AND m.lot=? AND COALESCE(sd.day,x.day,j.effective_date)>? LIMIT 1`,
+		`SELECT m.event_id FROM mutasi_persediaan m JOIN pencatatan_transaksi e ON e.id=m.event_id
+ LEFT JOIN tindakan_produksi x ON x.id=e.production_id LEFT JOIN jurnal j ON j.event_id=e.id
+ LEFT JOIN dokumen_penjualan sd ON sd.id=e.sale_id WHERE m.item_id=? AND m.location_id=? AND m.lot=? AND COALESCE(sd.day,x.day,j.effective_date)>? LIMIT 1`,
 		[item, loc, lot, day],
 	);
 	if (later)
@@ -19,9 +19,9 @@ export async function checkLotDate(
 }
 export async function checkBatchDate(db: DB, batch: number, day: string) {
 	const [later] = await db.query(
-		`SELECT 1 FROM production_actions WHERE batch_id=? AND day>?
- UNION ALL SELECT 1 FROM production_cost_versions v JOIN production_outputs o ON o.id=v.output_id JOIN production_actions x ON x.id=v.action_id WHERE o.batch_id=? AND x.day>?
- UNION ALL SELECT 1 FROM payroll_allocations a JOIN payroll_corrections c ON c.line_id=a.line_id AND c.sequence=a.sequence WHERE a.batch_id=? AND c.state='posted' AND c.cost_delta<>0 AND c.posting_date>? LIMIT 1`,
+		`SELECT 1 FROM tindakan_produksi WHERE batch_id=? AND day>?
+ UNION ALL SELECT 1 FROM biaya_produksi v JOIN hasil_produksi o ON o.id=v.output_id JOIN tindakan_produksi x ON x.id=v.action_id WHERE o.batch_id=? AND x.day>?
+ UNION ALL SELECT 1 FROM alokasi_biaya_tk a JOIN koreksi_penggajian c ON c.line_id=a.line_id AND c.sequence=a.sequence WHERE a.batch_id=? AND c.state='posted' AND c.cost_delta<>0 AND c.posting_date>? LIMIT 1`,
 		[batch, day, batch, day, batch, day],
 	);
 	if (later) fail(409, "Tanggal mendahului aktivitas atau revisi biaya batch.");
@@ -35,11 +35,11 @@ export async function claimRawLot(
 	inspection: number | null,
 ) {
 	const [m] = await db.query(
-		"SELECT code FROM master_records WHERE id=? FOR UPDATE",
+		"SELECT code FROM data_induk WHERE id=? FOR UPDATE",
 		[item],
 	);
 	const [warehouse] = await db.query(
-		"SELECT code FROM master_records WHERE id=?",
+		"SELECT code FROM data_induk WHERE id=?",
 		[loc],
 	);
 	if (
@@ -52,8 +52,8 @@ export async function claimRawLot(
 		);
 	if (m.code !== "TBS") return;
 	const [conflict] = await db.query(
-		`SELECT s.event_id FROM stock_movements s JOIN posting_events e ON e.id=s.event_id
- LEFT JOIN production_actions x ON x.id=e.production_id LEFT JOIN purchase_receipts p ON p.doc_id=e.purchase_id
+		`SELECT s.event_id FROM mutasi_persediaan s JOIN pencatatan_transaksi e ON e.id=s.event_id
+ LEFT JOIN tindakan_produksi x ON x.id=e.production_id LEFT JOIN bukti_penerimaan_barang p ON p.doc_id=e.purchase_id
  WHERE s.item_id=? AND s.location_id=? AND s.lot=? AND s.qty>0 AND (? IS NULL OR NOT (COALESCE(x.inspection_id,p.inspection_id) <=> ?)) LIMIT 1`,
 		[item, loc, lot, inspection, inspection],
 	);

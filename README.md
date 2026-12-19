@@ -45,6 +45,10 @@ Periksa periode terbuka dan tanggal tindakan sebelum menyimpan. Data awal adalah
 
 ## 3. Database dan kerja kelompok
 
+[Nama tabel Indonesia dan pemetaan ERD](docs/Tabel-Indonesia.md) · [Daftar nama lama dan baru](docs/Nama-tabel.csv)
+
+Sebelum memperbarui salinan lokal, tutup server dan cadangkan folder `data`. Saat dijalankan kembali, server menerapkan migrasi 0005 sekali. Gunakan kode dan skema database dari rilis yang sama.
+
 Saat daftar siklus pertama kali dimuat, aplikasi mengisi data contoh di `data/andira.sqlite`. Data bertahan setelah restart. Setiap hasil clone punya salinan sendiri. Git tidak menyinkronkan transaksi. Jika ingin melihat transaksi teman di komputer lain, gunakan tautan demo bersama di atas.
 
 - Untuk melihat tabel, hentikan server lalu buka salinan file dengan [DB Browser for SQLite](https://sqlitebrowser.org/). Hindari mengubah tabel manual karena stok, jurnal dan persetujuan saling terkait.
@@ -83,7 +87,7 @@ Jalankan `npm test` untuk membangun proyek dan menguji alur transaksi, hak akses
 
 ### Menautkan penerima gaji ke akun lokal
 
-Akun demo mewakili peran. Nama tiga karyawan contoh belum dipasangkan dengan akun. Pemeriksaan gaji sendiri menggunakan hubungan satu akun ke satu karyawan di `employees.user_id`. Setelah akun ditautkan, penerima tidak dapat memproses gajinya sendiri, termasuk koreksi, pengaturan rekening, persetujuan bukti pembayaran, transfer, dan rekonsiliasi. Tanpa hubungan ini aplikasi belum bisa mengenali bahwa pengguna adalah penerima slip.
+Akun demo mewakili peran. Nama tiga karyawan contoh belum dipasangkan dengan akun. Pemeriksaan gaji sendiri menggunakan hubungan satu akun ke satu karyawan di `karyawan.user_id`. Setelah akun ditautkan, penerima tidak dapat memproses gajinya sendiri, termasuk koreksi, pengaturan rekening, persetujuan bukti pembayaran, transfer, dan rekonsiliasi. Tanpa hubungan ini aplikasi belum bisa mengenali bahwa pengguna adalah penerima slip.
 
 Pemilik salinan lokal dapat menghentikan server, mencadangkan folder `data`, dan meninjau pasangan terlebih dahulu. Contoh berikut hanya menampilkan pratinjau. Ganti nomor karyawan dan akun dengan pasangan yang benar.
 
@@ -113,6 +117,6 @@ npm run build:pages
 npm test
 ~~~
 
-Build Pages mencetak direktori statis lokal. Untuk domain sendiri, atur `ANDIRA_PAGES_ORIGIN` dan `ANDIRA_API_ORIGIN` ke origin HTTPS tanpa path lalu `ANDIRA_PAGES_PATH` ke path seperti `/sia-andira/`. Gunakan pengaturan sama saat membangun Worker dan Pages. Perintah di atas tidak menerbitkan perubahan atau memigrasikan D1 online. Terapkan migrasi berurutan sampai `drizzle/0004_security_and_alignment.sql` pada database tujuan sebelum menjalankan Worker baru. Untuk SQLite lokal, migrasi dilakukan saat server mulai.
+Build Pages mencetak direktori statis lokal. Untuk domain sendiri, atur `ANDIRA_PAGES_ORIGIN` dan `ANDIRA_API_ORIGIN` ke origin HTTPS tanpa path lalu `ANDIRA_PAGES_PATH` ke path seperti `/sia-andira/`. Gunakan pengaturan sama saat membangun Worker dan Pages. Perintah di atas tidak menerbitkan perubahan atau memigrasikan D1 online. Terapkan migrasi berurutan sampai `drizzle/0005_nama_tabel_indonesia.sql` pada database tujuan sebelum menjalankan Worker baru. Untuk SQLite lokal, migrasi dilakukan saat server mulai.
 
 Logo daun resmi tersimpan di `apps/web/src/assets/logo-andira-daun.png` (240 × 140) dan ikon tab di `apps/web/src/assets/favicon-andira-daun.png` (48 × 48). Setelah mengganti aset, jalankan kembali build agar alamat gambar ikut diperbarui.

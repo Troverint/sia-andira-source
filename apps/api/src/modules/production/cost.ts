@@ -33,7 +33,7 @@ async function allocate(
 	await checkBatchDate(db, k, ctx.day);
 	const trail = new Set(path).add(k);
 	const outs = await db.query(
-		"SELECT * FROM production_outputs WHERE batch_id=? ORDER BY id FOR UPDATE",
+		"SELECT * FROM hasil_produksi WHERE batch_id=? ORDER BY id FOR UPDATE",
 		[k],
 	);
 	const mass = outs.reduce(
@@ -48,15 +48,15 @@ async function allocate(
 		before += q;
 		if (old === v) continue;
 		await db.query(
-			"INSERT INTO production_cost_versions VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE final_amount=VALUES(final_amount)",
+			"INSERT INTO biaya_produksi VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE final_amount=VALUES(final_amount)",
 			[ctx.action, o.id, decimal(old), decimal(v)],
 		);
-		await db.query("UPDATE production_outputs SET amount=? WHERE id=?", [
+		await db.query("UPDATE hasil_produksi SET amount=? WHERE id=?", [
 			decimal(v),
 			o.id,
 		]);
 		const dispositions = await db.query(
-			"SELECT * FROM production_actions WHERE output_id=? AND kind<>'hold' ORDER BY id",
+			"SELECT * FROM tindakan_produksi WHERE output_id=? AND kind<>'hold' ORDER BY id",
 			[o.id],
 		);
 		let used = 0n;
@@ -68,12 +68,12 @@ async function allocate(
 			used += quantity;
 			if (!delta) continue;
 			await db.query(
-				"INSERT INTO disposition_cost_changes VALUES(?,?,?) ON DUPLICATE KEY UPDATE delta=delta+VALUES(delta)",
+				"INSERT INTO perubahan_biaya_disposisi VALUES(?,?,?) ON DUPLICATE KEY UPDATE delta=delta+VALUES(delta)",
 				[ctx.action, t.id, decimal(delta)],
 			);
 			if (t.kind === "rework") {
 				const inputs = await db.query(
-					"SELECT i.* FROM production_inputs i JOIN production_actions x ON x.batch_id=i.batch_id AND x.kind='process' WHERE i.rework_id=? ORDER BY x.id,i.sequence FOR UPDATE",
+					"SELECT i.* FROM rincian_bahan_produksi i JOIN tindakan_produksi x ON x.batch_id=i.batch_id AND x.kind='process' WHERE i.rework_id=? ORDER BY x.id,i.sequence FOR UPDATE",
 					[t.id],
 				);
 				let usedInput = 0n;
@@ -85,12 +85,12 @@ async function allocate(
 					if (!diff) continue;
 					const child = await batch(db, a, i.batch_id);
 					await db.query(
-						"UPDATE production_inputs SET amount=? WHERE batch_id=? AND sequence=?",
+						"UPDATE rincian_bahan_produksi SET amount=? WHERE batch_id=? AND sequence=?",
 						[decimal(next), child.id, i.sequence],
 					);
 					const material = cents(child.material, true) + diff;
 					await db.query(
-						"UPDATE production_batches SET material=?,version=version+1,state=IF(state IN ('approved','submitted','final'),'returned',state) WHERE id=?",
+						"UPDATE batch_produksi SET material=?,version=version+1,state=IF(state IN ('approved','submitted','final'),'returned',state) WHERE id=?",
 						[decimal(material), child.id],
 					);
 					await allocate(
@@ -106,7 +106,7 @@ async function allocate(
 				const sale = t.kind !== "scrap";
 				if (sale) {
 					const [m] = await db.query(
-						"SELECT location_id FROM stock_movements m JOIN posting_events e ON e.id=m.event_id WHERE e.production_id=? AND line_no=2",
+						"SELECT location_id FROM mutasi_persediaan m JOIN pencatatan_transaksi e ON e.id=m.event_id WHERE e.production_id=? AND line_no=2",
 						[t.id],
 					);
 					await move(
@@ -147,11 +147,11 @@ export async function review(db: DB, a: Actor, b: Input, kind: string) {
 			)
 				fail(409, "Biaya final belum berubah.");
 			await db.query(
-				"UPDATE production_batches SET state='submitted',proposed_labor=?,proposed_overhead=?,submitted_by=?,version=version+1 WHERE id=?",
+				"UPDATE batch_produksi SET state='submitted',proposed_labor=?,proposed_overhead=?,submitted_by=?,version=version+1 WHERE id=?",
 				[decimal(labor), decimal(oh), a.id, k],
 			);
 			const outputs = await db.query(
-				"SELECT id,item_id,qty FROM production_outputs WHERE batch_id=? ORDER BY id",
+				"SELECT id,item_id,qty FROM hasil_produksi WHERE batch_id=? ORDER BY id",
 				[k],
 			);
 			const sources = await db.query(
@@ -159,7 +159,7 @@ export async function review(db: DB, a: Actor, b: Input, kind: string) {
 				[k, day],
 			);
 			await db.query(
-				"INSERT INTO production_review_basis VALUES(?,?,?,?,?,?,?)",
+				"INSERT INTO dasar_tinjauan_produksi VALUES(?,?,?,?,?,?,?)",
 				[
 					x,
 					d.material,
@@ -182,7 +182,7 @@ export async function review(db: DB, a: Actor, b: Input, kind: string) {
 			)
 				fail(409, "Laporan memerlukan tinjauan independen.");
 			await db.query(
-				"UPDATE production_batches SET state=?,version=version+1 WHERE id=?",
+				"UPDATE batch_produksi SET state=?,version=version+1 WHERE id=?",
 				[kind === "approve" ? "approved" : "returned", k],
 			);
 			return;
@@ -190,7 +190,7 @@ export async function review(db: DB, a: Actor, b: Input, kind: string) {
 		if (d.state !== "approved") fail(409, "Laporan perlu disetujui manajer.");
 
 		const [late] = await db.query(
-			"SELECT id FROM production_actions WHERE batch_id=? AND day>? LIMIT 1",
+			"SELECT id FROM tindakan_produksi WHERE batch_id=? AND day>? LIMIT 1",
 			[k, day],
 		);
 		if (late) fail(409, "Tanggal final sebelum transaksi batch.");
@@ -223,7 +223,7 @@ export async function review(db: DB, a: Actor, b: Input, kind: string) {
 		if ([...ctx.legs.values()].some((v) => v !== 0n))
 			await writeJournal(db, a.unit, e, day, ctx.legs);
 		await db.query(
-			"UPDATE production_batches SET state='final',labor=?,overhead=?,version=version+1 WHERE id=?",
+			"UPDATE batch_produksi SET state='final',labor=?,overhead=?,version=version+1 WHERE id=?",
 			[decimal(labor), decimal(oh), k],
 		);
 	});

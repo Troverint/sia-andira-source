@@ -96,14 +96,14 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 				uom &&
 				!(
 					await db.query(
-						"SELECT id FROM master_records WHERE kind='uom' AND code=? AND unit_code=? AND active=1 LOCK IN SHARE MODE",
+						"SELECT id FROM data_induk WHERE kind='uom' AND code=? AND unit_code=? AND active=1 LOCK IN SHARE MODE",
 						[uom, a.unit],
 					)
 				).length
 			)
 				fail(422, "Satuan tidak aktif.");
 			const result = await db.query(
-				"INSERT INTO master_records(unit_code,kind,code,name,uom) VALUES(?,?,?,?,?)",
+				"INSERT INTO data_induk(unit_code,kind,code,name,uom) VALUES(?,?,?,?,?)",
 				[a.unit, kind, code, name, uom],
 			);
 			await audit(db, a, "master.create", `${kind} ${code}`);
@@ -116,7 +116,7 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 				key = docId(req);
 			if (typeof b.active !== "boolean") fail(422, "Status aktif diperlukan.");
 			const [record] = await db.query(
-				"SELECT kind,code,uom FROM master_records WHERE unit_code=? AND id=? FOR UPDATE",
+				"SELECT kind,code,uom FROM data_induk WHERE unit_code=? AND id=? FOR UPDATE",
 				[a.unit, key],
 			);
 			if (!record) fail(404, "Master tidak ditemukan.");
@@ -125,7 +125,7 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 				record.kind === "uom" &&
 				(
 					await db.query(
-						"SELECT id FROM master_records WHERE unit_code=? AND kind='item' AND uom=? AND active=1 LIMIT 1",
+						"SELECT id FROM data_induk WHERE unit_code=? AND kind='item' AND uom=? AND active=1 LIMIT 1",
 						[a.unit, record.code],
 					)
 				).length
@@ -136,14 +136,14 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 				record.kind === "item" &&
 				!(
 					await db.query(
-						"SELECT id FROM master_records WHERE unit_code=? AND kind='uom' AND code=? AND active=1 LOCK IN SHARE MODE",
+						"SELECT id FROM data_induk WHERE unit_code=? AND kind='uom' AND code=? AND active=1 LOCK IN SHARE MODE",
 						[a.unit, record.uom],
 					)
 				).length
 			)
 				fail(422, "Aktifkan satuan barang terlebih dahulu.");
 			const result = await db.query(
-				"UPDATE master_records SET name=?,active=?,version=version+1 WHERE id=? AND unit_code=? AND version=?",
+				"UPDATE data_induk SET name=?,active=?,version=version+1 WHERE id=? AND unit_code=? AND version=?",
 				[str(b.name), b.active, key, a.unit, version(req)],
 			);
 			if (!result.affectedRows) fail(412, "Master atau versi tidak sesuai.");
@@ -155,7 +155,7 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 		run(req, "read", (db, a) =>
 			db.query(
 				`SELECT m.code,m.name,SUM(l.debit) debit,SUM(l.credit) credit,SUM(l.debit-l.credit) balance
- FROM journal_lines l JOIN master_records m ON m.id=l.account_id WHERE m.unit_code=? GROUP BY m.id,m.code,m.name ORDER BY m.code`,
+ FROM jurnal_baris l JOIN data_induk m ON m.id=l.account_id WHERE m.unit_code=? GROUP BY m.id,m.code,m.name ORDER BY m.code`,
 				[a.unit],
 			),
 		),
@@ -163,7 +163,7 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 	app.get("/documents/:id", (req) =>
 		run(req, "read", async (db, a) => {
 			const [row] = await db.query(
-				`SELECT d.id,COALESCE(d.number,CONCAT('SA-',d.id)) number,d.unit_code unit,d.state,d.version,d.created_by,d.approved_by,DATE_FORMAT(d.effective_date,'%Y-%m-%d') date,d.lot,d.qty,d.amount,d.item_id itemId,d.location_id locationId,d.debit_id debitId,d.credit_id creditId FROM documents d WHERE id=? AND unit_code=?`,
+				`SELECT d.id,COALESCE(d.number,CONCAT('SA-',d.id)) number,d.unit_code unit,d.state,d.version,d.created_by,d.approved_by,DATE_FORMAT(d.effective_date,'%Y-%m-%d') date,d.lot,d.qty,d.amount,d.item_id itemId,d.location_id locationId,d.debit_id debitId,d.credit_id creditId FROM dokumen d WHERE id=? AND unit_code=?`,
 				[docId(req), a.unit],
 			);
 			if (!row) fail(404, "Dokumen tidak ditemukan.");
@@ -173,7 +173,7 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 	app.get("/documents", (req) =>
 		run(req, "read", (db, a) =>
 			db.query(
-				"SELECT id,COALESCE(number,CONCAT('SA-',id)) number,state,version,DATE_FORMAT(effective_date,'%Y-%m-%d') date,lot,qty,amount,created_by,approved_by FROM documents WHERE unit_code=? ORDER BY id DESC",
+				"SELECT id,COALESCE(number,CONCAT('SA-',id)) number,state,version,DATE_FORMAT(effective_date,'%Y-%m-%d') date,lot,qty,amount,created_by,approved_by FROM dokumen WHERE unit_code=? ORDER BY id DESC",
 				[a.unit],
 			),
 		),
@@ -184,11 +184,11 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 			await checkFields(db, a, fields);
 			const month = String(fields[0]).slice(0, 7);
 			await db.query(
-				"INSERT INTO document_series VALUES(?,?,1) ON DUPLICATE KEY UPDATE last_number=last_number+1",
+				"INSERT INTO penomoran_dokumen VALUES(?,?,1) ON DUPLICATE KEY UPDATE last_number=last_number+1",
 				[a.unit, month],
 			);
 			const [series] = await db.query(
-				"SELECT last_number FROM document_series WHERE unit_code=? AND month_key=?",
+				"SELECT last_number FROM penomoran_dokumen WHERE unit_code=? AND month_key=?",
 				[a.unit, month],
 			);
 			const number = [
@@ -198,7 +198,7 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 				String(series.last_number).padStart(5, "0"),
 			].join("-");
 			const r = await db.query(
-				"INSERT INTO documents(number,unit_code,created_by,effective_date,item_id,location_id,lot,qty,amount,debit_id,credit_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+				"INSERT INTO dokumen(number,unit_code,created_by,effective_date,item_id,location_id,lot,qty,amount,debit_id,credit_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
 				[number, a.unit, a.id, ...fields],
 			);
 			const key = Number(r.insertId);
@@ -218,7 +218,7 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 				fail(422, "Tanggal revisi harus berada dalam bulan seri dokumen.");
 			await checkFields(db, a, fields);
 			await db.query(
-				"UPDATE documents SET effective_date=?,item_id=?,location_id=?,lot=?,qty=?,amount=?,debit_id=?,credit_id=?,version=version+1 WHERE id=?",
+				"UPDATE dokumen SET effective_date=?,item_id=?,location_id=?,lot=?,qty=?,amount=?,debit_id=?,credit_id=?,version=version+1 WHERE id=?",
 				[...fields, key],
 			);
 			await audit(db, a, "revise", "Isi draf diperbarui", key);
@@ -248,7 +248,7 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 						? str(body(req).reason, 240)
 						: to;
 				await db.query(
-					"UPDATE documents SET state=?,approved_by=?,version=version+1 WHERE id=?",
+					"UPDATE dokumen SET state=?,approved_by=?,version=version+1 WHERE id=?",
 					[to, action === "approve" ? a.id : null, key],
 				);
 				await audit(db, a, action, reason, key);
@@ -263,7 +263,7 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 		run(req, "read", async (db, a) => {
 			await lockDoc(db, a, docId(req));
 			return db.query(
-				"SELECT e.id,e.actor_role,e.document_version,e.action,e.details,e.created_at,u.name actor FROM audit_entries e JOIN users u ON u.id=e.actor_id WHERE document_id=? AND unit_code=? ORDER BY e.id",
+				"SELECT e.id,e.actor_role,e.document_version,e.action,e.details,e.created_at,u.name actor FROM log_audit e JOIN pengguna u ON u.id=e.actor_id WHERE document_id=? AND unit_code=? ORDER BY e.id",
 				[docId(req), a.unit],
 			);
 		}),
@@ -271,7 +271,7 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 	app.get("/inventory/balances", (req) =>
 		run(req, "read", (db, a) =>
 			db.query(
-				"SELECT i.name item,i.uom,l.name location,b.lot,b.qty,b.amount FROM stock_balances b JOIN master_records i ON i.id=b.item_id JOIN master_records l ON l.id=b.location_id WHERE i.unit_code=? ORDER BY i.code,l.code,b.lot",
+				"SELECT i.name item,i.uom,l.name location,b.lot,b.qty,b.amount FROM persediaan b JOIN data_induk i ON i.id=b.item_id JOIN data_induk l ON l.id=b.location_id WHERE i.unit_code=? ORDER BY i.code,l.code,b.lot",
 				[a.unit],
 			),
 		),
@@ -279,7 +279,7 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 	app.get("/inventory/movements", (req) =>
 		run(req, "read", (db, a) =>
 			db.query(
-				"SELECT m.*,d.id document_id,p.id purchase_id,e.production_id,e.sale_id,e.hr_issue_id,COALESCE(d.number,p.reference,x.reference,sd.reference,hr.reference) document_number FROM stock_movements m JOIN posting_events e ON e.id=m.event_id LEFT JOIN documents d ON d.id=e.document_id LEFT JOIN purchase_documents p ON p.id=e.purchase_id LEFT JOIN production_actions x ON x.id=e.production_id LEFT JOIN sales_documents sd ON sd.id=e.sale_id LEFT JOIN hr_records hr ON hr.id=e.hr_issue_id WHERE COALESCE(d.unit_code,p.unit_code,x.unit_code,sd.unit_code,hr.unit_code)=? ORDER BY e.id DESC,m.line_no",
+				"SELECT m.*,d.id document_id,p.id purchase_id,e.production_id,e.sale_id,e.hr_issue_id,COALESCE(d.number,p.reference,x.reference,sd.reference,hr.reference) document_number FROM mutasi_persediaan m JOIN pencatatan_transaksi e ON e.id=m.event_id LEFT JOIN dokumen d ON d.id=e.document_id LEFT JOIN dokumen_pengadaan p ON p.id=e.purchase_id LEFT JOIN tindakan_produksi x ON x.id=e.production_id LEFT JOIN dokumen_penjualan sd ON sd.id=e.sale_id LEFT JOIN dokumen_sdm hr ON hr.id=e.hr_issue_id WHERE COALESCE(d.unit_code,p.unit_code,x.unit_code,sd.unit_code,hr.unit_code)=? ORDER BY e.id DESC,m.line_no",
 				[a.unit],
 			),
 		),
@@ -287,7 +287,7 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 	app.get("/accounting/journals", (req) =>
 		run(req, "read", (db, a) =>
 			db.query(
-				"SELECT j.id,j.event_id,d.id document_id,p.id purchase_id,r.id payroll_id,e.correction_id,e.settlement_id,pc.run_id correction_run_id,e.production_id,e.sale_id,e.hr_issue_id,COALESCE(b.id,c.id) bank_tx_id,COALESCE(d.number,p.reference,pc.reference,CONCAT('Payroll ',r.month_key,' ',r.kind),b.reference,c.reference,x.reference,sd.reference,hr.reference) document_number,m.code account,m.name,l.debit,l.credit FROM journal_entries j JOIN journal_lines l ON l.journal_id=j.id JOIN master_records m ON m.id=l.account_id JOIN posting_events e ON e.id=j.event_id LEFT JOIN documents d ON d.id=e.document_id LEFT JOIN purchase_documents p ON p.id=e.purchase_id LEFT JOIN payroll_corrections pc ON pc.id=e.correction_id LEFT JOIN payroll_runs r ON r.id=COALESCE(e.payroll_id,pc.run_id) LEFT JOIN bank_transactions b ON b.id=e.bank_tx_id LEFT JOIN payment_settlements s ON s.id=e.settlement_id LEFT JOIN bank_transactions c ON c.id=s.bank_tx_id LEFT JOIN bank_accounts bank ON bank.id=COALESCE(b.bank_id,c.bank_id) LEFT JOIN production_actions x ON x.id=e.production_id LEFT JOIN sales_documents sd ON sd.id=e.sale_id LEFT JOIN hr_records hr ON hr.id=e.hr_issue_id WHERE COALESCE(d.unit_code,p.unit_code,r.unit_code,bank.unit_code,x.unit_code,sd.unit_code,hr.unit_code)=? AND (r.id IS NULL OR ?) AND (bank.id IS NULL OR ?) ORDER BY j.id DESC,l.line_no",
+				"SELECT j.id,j.event_id,d.id document_id,p.id purchase_id,r.id payroll_id,e.correction_id,e.settlement_id,pc.run_id correction_run_id,e.production_id,e.sale_id,e.hr_issue_id,COALESCE(b.id,c.id) bank_tx_id,COALESCE(d.number,p.reference,pc.reference,CONCAT('Payroll ',r.month_key,' ',r.kind),b.reference,c.reference,x.reference,sd.reference,hr.reference) document_number,m.code account,m.name,l.debit,l.credit FROM jurnal j JOIN jurnal_baris l ON l.journal_id=j.id JOIN data_induk m ON m.id=l.account_id JOIN pencatatan_transaksi e ON e.id=j.event_id LEFT JOIN dokumen d ON d.id=e.document_id LEFT JOIN dokumen_pengadaan p ON p.id=e.purchase_id LEFT JOIN koreksi_penggajian pc ON pc.id=e.correction_id LEFT JOIN penggajian r ON r.id=COALESCE(e.payroll_id,pc.run_id) LEFT JOIN mutasi_bank b ON b.id=e.bank_tx_id LEFT JOIN pembayaran s ON s.id=e.settlement_id LEFT JOIN mutasi_bank c ON c.id=s.bank_tx_id LEFT JOIN kas_bank bank ON bank.id=COALESCE(b.bank_id,c.bank_id) LEFT JOIN tindakan_produksi x ON x.id=e.production_id LEFT JOIN dokumen_penjualan sd ON sd.id=e.sale_id LEFT JOIN dokumen_sdm hr ON hr.id=e.hr_issue_id WHERE COALESCE(d.unit_code,p.unit_code,r.unit_code,bank.unit_code,x.unit_code,sd.unit_code,hr.unit_code)=? AND (r.id IS NULL OR ?) AND (bank.id IS NULL OR ?) ORDER BY j.id DESC,l.line_no",
 				[
 					a.unit,
 					a.permissions.includes("payroll.read"),
@@ -299,7 +299,7 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 	app.get("/accounting/periods", (req) =>
 		run(req, "read", (db) =>
 			db.query(
-				"SELECT month_key,closed FROM accounting_periods ORDER BY month_key DESC",
+				"SELECT month_key,closed FROM periode_akuntansi ORDER BY month_key DESC",
 			),
 		),
 	);
@@ -311,18 +311,18 @@ export async function foundation(app: FastifyInstance, pool: Pool, createContrac
 				if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
 					fail(422, "Bulan tidak valid.");
 				if (action === "open")
-					await db.query("INSERT INTO accounting_periods VALUES(?,0)", [month]);
+					await db.query("INSERT INTO periode_akuntansi VALUES(?,0)", [month]);
 				else {
 					const r = await db.query(
-						"UPDATE accounting_periods SET closed=? WHERE month_key=? AND closed=?",
+						"UPDATE periode_akuntansi SET closed=? WHERE month_key=? AND closed=?",
 						[action === "close" ? 1 : 0, month, action === "close" ? 0 : 1],
 					);
 					if (!r.affectedRows) fail(409, "Periode atau status tidak sesuai.");
 					if (action === "close") {
 						const differences = await db.query(
-							`SELECT e.id,s.qty stock_qty,d.qty doc_qty,s.amount stock_value,d.amount doc_value FROM posting_events e JOIN documents d ON d.id=e.document_id
-                      LEFT JOIN stock_movements s ON s.event_id=e.id LEFT JOIN journal_entries j ON j.event_id=e.id
-                      LEFT JOIN journal_lines l ON l.journal_id=j.id WHERE DATE_FORMAT(d.effective_date,'%Y-%m')=?
+							`SELECT e.id,s.qty stock_qty,d.qty doc_qty,s.amount stock_value,d.amount doc_value FROM pencatatan_transaksi e JOIN dokumen d ON d.id=e.document_id
+                      LEFT JOIN mutasi_persediaan s ON s.event_id=e.id LEFT JOIN jurnal j ON j.event_id=e.id
+                      LEFT JOIN jurnal_baris l ON l.journal_id=j.id WHERE DATE_FORMAT(d.effective_date,'%Y-%m')=?
                       GROUP BY e.id,d.qty,d.amount,s.qty,s.amount HAVING stock_qty IS NULL OR stock_qty<>doc_qty OR stock_value<>doc_value
                        OR COUNT(l.line_no)<>2 OR SUM(l.debit)<>doc_value OR SUM(l.credit)<>doc_value LIMIT 1`,
 							[month],

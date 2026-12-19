@@ -17,8 +17,8 @@ export async function recordOpenItem(
 	)
 		fail(422, "Baris atau nominal subledger tidak valid.");
 	const result = await db.query(
-		`INSERT INTO open_items(event_id,unit_code,kind,source_line,original_amount,outstanding_amount)
- SELECT e.id,COALESCE(d.unit_code,p.unit_code,r.unit_code,s.unit_code),?,?,?,? FROM posting_events e LEFT JOIN documents d ON d.id=e.document_id LEFT JOIN purchase_documents p ON p.id=e.purchase_id LEFT JOIN payroll_runs r ON r.id=e.payroll_id LEFT JOIN sales_documents s ON s.id=e.sale_id WHERE e.id=? AND COALESCE(d.unit_code,p.unit_code,r.unit_code,s.unit_code)=?`,
+		`INSERT INTO utang_piutang(event_id,unit_code,kind,source_line,original_amount,outstanding_amount)
+ SELECT e.id,COALESCE(d.unit_code,p.unit_code,r.unit_code,s.unit_code),?,?,?,? FROM pencatatan_transaksi e LEFT JOIN dokumen d ON d.id=e.document_id LEFT JOIN dokumen_pengadaan p ON p.id=e.purchase_id LEFT JOIN penggajian r ON r.id=e.payroll_id LEFT JOIN dokumen_penjualan s ON s.id=e.sale_id WHERE e.id=? AND COALESCE(d.unit_code,p.unit_code,r.unit_code,s.unit_code)=?`,
 		[kind, line, amount, amount, eventId, unit],
 	);
 	if (!result.affectedRows) fail(404, "Sumber subledger tidak tersedia.");

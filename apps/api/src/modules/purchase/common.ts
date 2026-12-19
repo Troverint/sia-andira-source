@@ -82,7 +82,7 @@ export async function doc(
 	lock = false,
 ) {
 	const [r] = await db.query(
-		`SELECT p.*,DATE_FORMAT(effective_date,'%Y-%m-%d') business_date FROM purchase_documents p WHERE id=? AND unit_code=?${lock ? " FOR UPDATE" : ""}`,
+		`SELECT p.*,DATE_FORMAT(effective_date,'%Y-%m-%d') business_date FROM dokumen_pengadaan p WHERE id=? AND unit_code=?${lock ? " FOR UPDATE" : ""}`,
 		[id(key), a.unit],
 	);
 	if (!r || (kind && r.kind !== kind))
@@ -91,7 +91,7 @@ export async function doc(
 }
 export async function master(db: DB, a: Actor, key: unknown, kind: string) {
 	const [r] = await db.query(
-		"SELECT id,code FROM master_records WHERE id=? AND kind=? AND unit_code=? AND active=1 LOCK IN SHARE MODE",
+		"SELECT id,code FROM data_induk WHERE id=? AND kind=? AND unit_code=? AND active=1 LOCK IN SHARE MODE",
 		[id(key), kind, a.unit],
 	);
 	if (!r) fail(422, "Master tidak aktif atau berada di unit lain.");
@@ -106,7 +106,7 @@ export async function history(
 	note: string,
 ) {
 	await db.query(
-		"INSERT INTO purchase_history(doc_id,version,actor_id,role_code,action,note) VALUES(?,?,?,?,?,?)",
+		"INSERT INTO riwayat_pengadaan(doc_id,version,actor_id,role_code,action,note) VALUES(?,?,?,?,?,?)",
 		[key, version, a.id, a.role, action, note],
 	);
 }
@@ -119,7 +119,7 @@ export async function change(
 	note: string,
 ) {
 	await db.query(
-		"UPDATE purchase_documents SET state=?,version=version+1 WHERE id=?",
+		"UPDATE dokumen_pengadaan SET state=?,version=version+1 WHERE id=?",
 		[state, d.id],
 	);
 	await history(db, a, d.id, d.version + 1, action, note);
@@ -134,7 +134,7 @@ export async function budgetChange(
 	const c = decimal(committed),
 		r = decimal(realized);
 	const result = await db.query(
-		"UPDATE purchase_budgets SET committed=committed+CAST(? AS DECIMAL(18,2)),realized=realized+CAST(? AS DECIMAL(18,2)) WHERE id=? AND committed+CAST(? AS DECIMAL(18,2))>=0 AND realized+CAST(? AS DECIMAL(18,2))>=0 AND committed+realized+CAST(? AS DECIMAL(18,2))+CAST(? AS DECIMAL(18,2))<=ceiling",
+		"UPDATE anggaran_pembelian SET committed=committed+CAST(? AS DECIMAL(18,2)),realized=realized+CAST(? AS DECIMAL(18,2)) WHERE id=? AND committed+CAST(? AS DECIMAL(18,2))>=0 AND realized+CAST(? AS DECIMAL(18,2))>=0 AND committed+realized+CAST(? AS DECIMAL(18,2))+CAST(? AS DECIMAL(18,2))<=ceiling",
 		[c, r, key, c, r, c, r],
 	);
 	if (!result.affectedRows)

@@ -58,9 +58,9 @@ export async function command(
 		hash = createHash("sha256")
 			.update(JSON.stringify(stable({ ...b, reference: ref })))
 			.digest("hex");
-	await db.query("SELECT code FROM units WHERE code=? FOR UPDATE", [a.unit]);
+	await db.query("SELECT code FROM unit_kerja WHERE code=? FOR UPDATE", [a.unit]);
 	const [old] = await db.query(
-		"SELECT d.id,d.payload_hash,e.id event FROM sales_documents d JOIN posting_events e ON e.sale_id=d.id WHERE d.unit_code=? AND d.kind=? AND d.reference=?",
+		"SELECT d.id,d.payload_hash,e.id event FROM dokumen_penjualan d JOIN pencatatan_transaksi e ON e.sale_id=d.id WHERE d.unit_code=? AND d.kind=? AND d.reference=?",
 		[a.unit, kind, ref],
 	);
 	if (old) {
@@ -74,7 +74,7 @@ export async function command(
 		: kind === "receipts" ? "bankId" : null;
 	if (source && typeof b.evidence === "string" && b.evidence.trim()) {
 		const [used] = await db.query(
-			"SELECT reference FROM sales_documents WHERE unit_code=? AND kind=? AND CAST(JSON_VALUE(details,?) AS INTEGER)=? AND lower(trim(JSON_VALUE(details,'$.evidence')))=lower(?) LIMIT 1",
+			"SELECT reference FROM dokumen_penjualan WHERE unit_code=? AND kind=? AND CAST(JSON_VALUE(details,?) AS INTEGER)=? AND lower(trim(JSON_VALUE(details,'$.evidence')))=lower(?) LIMIT 1",
 			[a.unit, kind, "$." + source, id(b[source]), b.evidence.trim()],
 		);
 		if (used) {
@@ -87,13 +87,13 @@ export async function command(
 	const doc = Number(
 		(
 			await db.query(
-				"INSERT INTO sales_documents(unit_code,kind,reference,day,actor_id,payload_hash,details) VALUES(?,?,?,?,?,?,?)",
+				"INSERT INTO dokumen_penjualan(unit_code,kind,reference,day,actor_id,payload_hash,details) VALUES(?,?,?,?,?,?,?)",
 				[a.unit, kind, ref, day, a.id, hash, JSON.stringify(b)],
 			)
 		).insertId,
 	);
 	const event = Number(
-		(await db.query("INSERT INTO posting_events(sale_id) VALUES(?)", [doc]))
+		(await db.query("INSERT INTO pencatatan_transaksi(sale_id) VALUES(?)", [doc]))
 			.insertId,
 	);
 	const orders = new Set<number>();
@@ -101,18 +101,18 @@ export async function command(
 	if (kind === "orders") orders.add(doc);
 	for (const orderId of orders)
 		await db.query(
-			`INSERT INTO sales_fulfillment_history
- SELECT ?,l.id,COALESCE((SELECT SUM(r.remaining) FROM sales_reservations r WHERE r.line_id=l.id),0),
- COALESCE((SELECT SUM(s.pending) FROM sales_shipments s JOIN sales_reservations r ON r.id=s.reservation_id WHERE r.line_id=l.id),0),
- COALESCE((SELECT SUM(s.disputed) FROM sales_shipments s JOIN sales_reservations r ON r.id=s.reservation_id WHERE r.line_id=l.id),0),
- l.controlled,l.cancelled,l.billed FROM sales_lines l WHERE l.order_id=?`,
+			`INSERT INTO riwayat_pemenuhan_pesanan
+ SELECT ?,l.id,COALESCE((SELECT SUM(r.remaining) FROM pencadangan_persediaan r WHERE r.line_id=l.id),0),
+ COALESCE((SELECT SUM(s.pending) FROM surat_jalan s JOIN pencadangan_persediaan r ON r.id=s.reservation_id WHERE r.line_id=l.id),0),
+ COALESCE((SELECT SUM(s.disputed) FROM surat_jalan s JOIN pencadangan_persediaan r ON r.id=s.reservation_id WHERE r.line_id=l.id),0),
+ l.controlled,l.cancelled,l.billed FROM rincian_pesanan_penjualan l WHERE l.order_id=?`,
 			[doc, orderId],
 		);
 	return { id: doc, event };
 }
 export async function source(c: Ctx, key: unknown, types: string[]) {
 	const [s] = await c.db.query(
-		"SELECT *,DATE_FORMAT(day,'%Y-%m-%d') effective FROM sales_documents WHERE id=? AND unit_code=?",
+		"SELECT *,DATE_FORMAT(day,'%Y-%m-%d') effective FROM dokumen_penjualan WHERE id=? AND unit_code=?",
 		[id(key), c.a.unit],
 	);
 	if (!s || !types.includes(s.kind))
@@ -123,13 +123,13 @@ export async function source(c: Ctx, key: unknown, types: string[]) {
 export async function order(c: Ctx, key: unknown, approved = true) {
 	const s = await source(c, key, ["orders"]);
 	const [o] = await c.db.query(
-		"SELECT *,DATE_FORMAT(last_day,'%Y-%m-%d') latest FROM sales_orders WHERE id=? FOR UPDATE",
+		"SELECT *,DATE_FORMAT(last_day,'%Y-%m-%d') latest FROM pesanan_penjualan WHERE id=? FOR UPDATE",
 		[s.id],
 	);
 	if (approved && !o.approved_by) fail(409, "SO belum disetujui.");
 	if (o.latest > c.day) fail(409, "Tanggal transaksi "+c.day+" mendahului aktivitas terakhir pesanan ("+o.latest+"). Periksa riwayat pesanan dan tanggal dokumen.");
 	c.orders.add(s.id);
-	await c.db.query("UPDATE sales_orders SET last_day=? WHERE id=?", [
+	await c.db.query("UPDATE pesanan_penjualan SET last_day=? WHERE id=?", [
 		c.day,
 		s.id,
 	]);
@@ -137,7 +137,7 @@ export async function order(c: Ctx, key: unknown, approved = true) {
 }
 export async function line(c: Ctx, key: unknown) {
 	const [l] = await c.db.query(
-		"SELECT l.*,k.customer_id,k.price,k.tax_bps,k.item_id,k.grade,k.control_point,k.billing_right,k.term_days,k.deposit,k.delivery_place FROM sales_lines l JOIN sales_contracts k ON k.id=l.contract_id JOIN sales_documents d ON d.id=l.order_id WHERE l.id=? AND d.unit_code=? FOR UPDATE",
+		"SELECT l.*,k.customer_id,k.price,k.tax_bps,k.item_id,k.grade,k.control_point,k.billing_right,k.term_days,k.deposit,k.delivery_place FROM rincian_pesanan_penjualan l JOIN kontrak_penjualan k ON k.id=l.contract_id JOIN dokumen_penjualan d ON d.id=l.order_id WHERE l.id=? AND d.unit_code=? FOR UPDATE",
 		[id(key), c.a.unit],
 	);
 	if (!l) fail(404, "Baris pesanan tidak ditemukan.");
@@ -150,7 +150,7 @@ export async function journal(c: Ctx, legs: Map<string, bigint>) {
 }
 export async function openQty(db: DB, key: number) {
 	const [r] = await db.query(
-		"SELECT COALESCE(SUM(r.remaining),0) reserved,(SELECT COALESCE(SUM(s.pending+s.disputed),0) FROM sales_shipments s JOIN sales_reservations z ON z.id=s.reservation_id WHERE z.line_id=?) transit FROM sales_reservations r WHERE r.line_id=?",
+		"SELECT COALESCE(SUM(r.remaining),0) reserved,(SELECT COALESCE(SUM(s.pending+s.disputed),0) FROM surat_jalan s JOIN pencadangan_persediaan z ON z.id=s.reservation_id WHERE z.line_id=?) transit FROM pencadangan_persediaan r WHERE r.line_id=?",
 		[key, key],
 	);
 	return { reserved: qty(r.reserved, true), transit: qty(r.transit, true) };
@@ -166,11 +166,11 @@ export async function arChange(
 	delta: bigint,
 ) {
 	const r = await c.db.query(
-		"UPDATE open_items SET outstanding_amount=outstanding_amount+CAST(? AS DECIMAL(18,2)) WHERE id=? AND kind='AR' AND outstanding_amount+CAST(? AS DECIMAL(18,2)) BETWEEN 0 AND original_amount",
+		"UPDATE utang_piutang SET outstanding_amount=outstanding_amount+CAST(? AS DECIMAL(18,2)) WHERE id=? AND kind='AR' AND outstanding_amount+CAST(? AS DECIMAL(18,2)) BETWEEN 0 AND original_amount",
 		[decimal(delta), openItem, decimal(delta)],
 	);
 	if (!r.affectedRows) fail(409, "Saldo invoice tidak mencukupi.");
-	await c.db.query("INSERT INTO sales_ar_changes VALUES(?,?,?)", [
+	await c.db.query("INSERT INTO mutasi_piutang VALUES(?,?,?)", [
 		c.doc,
 		invoice,
 		decimal(delta),
@@ -178,18 +178,18 @@ export async function arChange(
 }
 export async function checkCustomer(c: Ctx, key: unknown) {
 	const s = await source(c, key, ["customers"]);
-	const [r] = await c.db.query("SELECT * FROM sales_customers WHERE id=?", [
+	const [r] = await c.db.query("SELECT * FROM pelanggan WHERE id=?", [
 		s.id,
 	]);
 	return r;
 }
 export async function exposure(db: DB, customer: number) {
 	const lines = await db.query(
-		"SELECT l.qty,l.cancelled,l.billed,k.price,k.tax_bps FROM sales_lines l JOIN sales_orders o ON o.id=l.order_id JOIN sales_contracts k ON k.id=l.contract_id WHERE o.customer_id=? AND o.approved_by IS NOT NULL",
+		"SELECT l.qty,l.cancelled,l.billed,k.price,k.tax_bps FROM rincian_pesanan_penjualan l JOIN pesanan_penjualan o ON o.id=l.order_id JOIN kontrak_penjualan k ON k.id=l.contract_id WHERE o.customer_id=? AND o.approved_by IS NOT NULL",
 		[customer],
 	);
 	const [ar] = await db.query(
-		"SELECT COALESCE(SUM(o.outstanding_amount),0) amount FROM open_items o JOIN sales_invoices i ON i.open_item_id=o.id WHERE i.customer_id=?",
+		"SELECT COALESCE(SUM(o.outstanding_amount),0) amount FROM utang_piutang o JOIN faktur_penjualan i ON i.open_item_id=o.id WHERE i.customer_id=?",
 		[customer],
 	);
 	return lines.reduce(

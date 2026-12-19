@@ -14,7 +14,7 @@ import {
 
 export async function lockDoc(db: PoolConnection, a: Actor, doc: number) {
 	const [d] = await db.query(
-		"SELECT *,DATE_FORMAT(effective_date,'%Y-%m') period FROM documents WHERE id=? AND unit_code=? FOR UPDATE",
+		"SELECT *,DATE_FORMAT(effective_date,'%Y-%m') period FROM dokumen WHERE id=? AND unit_code=? FOR UPDATE",
 		[doc, a.unit],
 	);
 	if (!d) fail(404, "Dokumen tidak ditemukan.");
@@ -34,21 +34,21 @@ export async function postOpening(
 		fail(422, "Posting memakai isi dokumen yang sudah disetujui.");
 	const stamp = digest(JSON.stringify([doc, expected, "post"]));
 	const [source] = await db.query(
-		"SELECT DATE_FORMAT(effective_date,'%Y-%m') period FROM documents WHERE id=? AND unit_code=?",
+		"SELECT DATE_FORMAT(effective_date,'%Y-%m') period FROM dokumen WHERE id=? AND unit_code=?",
 		[doc, a.unit],
 	);
 	if (!source) fail(404, "Dokumen tidak ditemukan.");
 	const [period] = await db.query(
-		"SELECT closed FROM accounting_periods WHERE month_key=? LOCK IN SHARE MODE",
+		"SELECT closed FROM periode_akuntansi WHERE month_key=? LOCK IN SHARE MODE",
 		[source.period],
 	);
 	const d = await lockDoc(db, a, doc);
 	const [event] = await db.query(
-		"SELECT e.id eventId,j.id journalId FROM posting_events e JOIN journal_entries j ON j.event_id=e.id WHERE document_id=?",
+		"SELECT e.id eventId,j.id journalId FROM pencatatan_transaksi e JOIN jurnal j ON j.event_id=e.id WHERE document_id=?",
 		[doc],
 	);
 	const [old] = await db.query(
-		"SELECT request_hash FROM idempotency_requests WHERE actor_id=? AND request_key=?",
+		"SELECT request_hash FROM kendali_permintaan_ganda WHERE actor_id=? AND request_key=?",
 		[a.id, key],
 	);
 	if (old && old.request_hash !== stamp)
@@ -66,7 +66,7 @@ export async function postOpening(
 		if (expected !== d.version - 1)
 			fail(412, "Versi persetujuan tidak sesuai.");
 		if (!old)
-			await db.query("INSERT INTO idempotency_requests VALUES(?,?,?,?,?)", [
+			await db.query("INSERT INTO kendali_permintaan_ganda VALUES(?,?,?,?,?)", [
 				a.id,
 				doc,
 				key,
@@ -80,34 +80,34 @@ export async function postOpening(
 	if (d.state !== "approved") fail(409, "Dokumen perlu persetujuan.");
 	if (d.version !== expected) fail(412, "Versi dokumen telah berubah.");
 	const valid = await db.query(
-		"SELECT id FROM master_records WHERE unit_code=? AND active=1 AND id IN (?,?,?,?) LOCK IN SHARE MODE",
+		"SELECT id FROM data_induk WHERE unit_code=? AND active=1 AND id IN (?,?,?,?) LOCK IN SHARE MODE",
 		[a.unit, d.item_id, d.location_id, d.debit_id, d.credit_id],
 	);
 	if (valid.length !== 4) fail(422, "Master dokumen tidak aktif.");
 	await claimRawLot(db, d.item_id, d.location_id, d.lot, null);
 	const inserted = await db.query(
-		"INSERT INTO posting_events(document_id) VALUES(?)",
+		"INSERT INTO pencatatan_transaksi(document_id) VALUES(?)",
 		[doc],
 	);
 	const eventId = Number(inserted.insertId);
 	await db.query(
-		"INSERT INTO opening_stock_sources(item_id,location_id,lot,event_id) VALUES(?,?,?,?)",
+		"INSERT INTO sumber_saldo_awal_persediaan(item_id,location_id,lot,event_id) VALUES(?,?,?,?)",
 		[d.item_id, d.location_id, d.lot, eventId],
 	);
 	await db.query(
-		"INSERT INTO stock_movements(event_id,item_id,location_id,lot,qty,amount) VALUES(?,?,?,?,?,?)",
+		"INSERT INTO mutasi_persediaan(event_id,item_id,location_id,lot,qty,amount) VALUES(?,?,?,?,?,?)",
 		[eventId, d.item_id, d.location_id, d.lot, d.qty, d.amount],
 	);
 	await db.query(
-		"INSERT INTO stock_balances VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty),amount=amount+VALUES(amount)",
+		"INSERT INTO persediaan VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty),amount=amount+VALUES(amount)",
 		[d.item_id, d.location_id, d.lot, d.qty, d.amount],
 	);
 	const journal = await db.query(
-		"INSERT INTO journal_entries(event_id,effective_date) SELECT ?,effective_date FROM documents WHERE id=?",
+		"INSERT INTO jurnal(event_id,effective_date) SELECT ?,effective_date FROM dokumen WHERE id=?",
 		[eventId, doc],
 	);
 	const journalId = Number(journal.insertId);
-	await db.query("INSERT INTO journal_lines VALUES(?,1,?,?,0),(?,2,?,0,?)", [
+	await db.query("INSERT INTO jurnal_baris VALUES(?,1,?,?,0),(?,2,?,0,?)", [
 		journalId,
 		d.debit_id,
 		d.amount,
@@ -116,10 +116,10 @@ export async function postOpening(
 		d.amount,
 	]);
 	await db.query(
-		"UPDATE documents SET state='posted',version=version+1 WHERE id=?",
+		"UPDATE dokumen SET state='posted',version=version+1 WHERE id=?",
 		[doc],
 	);
-	await db.query("INSERT INTO idempotency_requests VALUES(?,?,?,?,?)", [
+	await db.query("INSERT INTO kendali_permintaan_ganda VALUES(?,?,?,?,?)", [
 		a.id,
 		doc,
 		key,
@@ -164,7 +164,7 @@ export async function checkFields(
 ) {
 	const [, item, loc, , , , debit, credit] = fields;
 	const rows = await db.query(
-		"SELECT id,kind,code FROM master_records WHERE unit_code=? AND active=1 AND id IN (?,?,?,?) LOCK IN SHARE MODE",
+		"SELECT id,kind,code FROM data_induk WHERE unit_code=? AND active=1 AND id IN (?,?,?,?) LOCK IN SHARE MODE",
 		[a.unit, item, loc, debit, credit],
 	);
 	const found = new Map(

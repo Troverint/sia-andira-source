@@ -3,14 +3,14 @@ import {cents,type DB,type Input} from "../purchase/common.ts";
 import {contractEnd} from "../../../../../shared/hr-workflows.ts";
 
 export async function assertActive(db: DB, a: Actor, employeeId:unknown) {
- const [inactive]=await db.query("SELECT id FROM hr_records WHERE unit_code=? AND kind='candidate' AND employee_id=? AND state='Nonaktif' LIMIT 1",[a.unit,id(employeeId)]);
+ const [inactive]=await db.query("SELECT id FROM dokumen_sdm WHERE unit_code=? AND kind='candidate' AND employee_id=? AND state='Nonaktif' LIMIT 1",[a.unit,id(employeeId)]);
  if(inactive)fail(409,"Karyawan nonaktif. HRD perlu memeriksa riwayat Pelamar. Pilih karyawan aktif untuk transaksi baru.");
 }
 
 export async function checkSeats(db: DB, vacancy:{id:number,details:string|Input}){
  const d=typeof vacancy.details==="string"?JSON.parse(vacancy.details):vacancy.details;
  if(d.headcount!=null){
- const [count]=await db.query("SELECT COUNT(*) filled FROM hr_records WHERE parent_id=? AND kind='candidate' AND employee_id IS NOT NULL",[vacancy.id]);
+ const [count]=await db.query("SELECT COUNT(*) filled FROM dokumen_sdm WHERE parent_id=? AND kind='candidate' AND employee_id IS NOT NULL",[vacancy.id]);
  if(Number(count.filled)>=Number(d.headcount))fail(409,"Kuota lowongan sudah penuh. HRD perlu memeriksa Pelamar atau mengajukan kebutuhan baru kepada Manajemen.");
  }
  return d;
@@ -31,10 +31,10 @@ export function applyDuration(b:Input, type:unknown, start:string){
 // Salary is exposed only to the HR roles already allowed to read contracts.
 export async function assignmentSources(db:DB,unit:string,employeeId?:number){
  const hires=await db.query(
- "SELECT c.employee_id,v.title,v.reference,JSON_VALUE(v.details,'$.grade') grade,COALESCE(JSON_VALUE(c.details,'$.offeredSalary'),JSON_VALUE(v.details,'$.salary')) salary FROM hr_records c JOIN hr_records v ON c.parent_id=v.id AND v.unit_code=c.unit_code AND v.kind='vacancy' WHERE c.unit_code=? AND c.kind='candidate' AND c.state='Diterima' AND c.employee_id IS NOT NULL"+(employeeId?" AND c.employee_id=?":""),
+ "SELECT c.employee_id,v.title,v.reference,JSON_VALUE(v.details,'$.grade') grade,COALESCE(JSON_VALUE(c.details,'$.offeredSalary'),JSON_VALUE(v.details,'$.salary')) salary FROM dokumen_sdm c JOIN dokumen_sdm v ON c.parent_id=v.id AND v.unit_code=c.unit_code AND v.kind='vacancy' WHERE c.unit_code=? AND c.kind='candidate' AND c.state='Diterima' AND c.employee_id IS NOT NULL"+(employeeId?" AND c.employee_id=?":""),
  employeeId?[unit,employeeId]:[unit]);
  const placements=await db.query(
- "SELECT p.employee_id,p.job_title title,p.monthly_salary salary,p.center_id,JSON_VALUE(r.details,'$.grade') grade,r.reference FROM employee_placements p JOIN employees e ON p.employee_id=e.id LEFT JOIN hr_records r ON r.unit_code=e.unit_code AND r.kind='contract' AND r.employee_id=e.id AND JSON_VALUE(r.details,'$.placementId')=p.id WHERE e.unit_code=?"+(employeeId?" AND e.id=?":"")+" ORDER BY p.starts DESC,p.id DESC",
+ "SELECT p.employee_id,p.job_title title,p.monthly_salary salary,p.center_id,JSON_VALUE(r.details,'$.grade') grade,r.reference FROM penempatan_karyawan p JOIN karyawan e ON p.employee_id=e.id LEFT JOIN dokumen_sdm r ON r.unit_code=e.unit_code AND r.kind='contract' AND r.employee_id=e.id AND JSON_VALUE(r.details,'$.placementId')=p.id WHERE e.unit_code=?"+(employeeId?" AND e.id=?":"")+" ORDER BY p.starts DESC,p.id DESC",
  employeeId?[unit,employeeId]:[unit]);
  const terms=new Map<number,{employeeId:number,title:string,grade:string,salary:string,centerId?:number,source:string}>();
  for(const r of [...placements,...hires]){
@@ -46,7 +46,7 @@ export async function checkTerms(db:DB,a:Actor,key:number,data:Input){
  const [source]=await assignmentSources(db,a.unit,key);
  if(!source){
  if(data.positionId){
- const [job]=await db.query("SELECT title,JSON_VALUE(details,'$.grade') grade,JSON_VALUE(details,'$.salary') salary FROM hr_records WHERE id=? AND unit_code=? AND kind='vacancy' AND state='Disetujui' FOR UPDATE",[id(data.positionId),a.unit]);
+ const [job]=await db.query("SELECT title,JSON_VALUE(details,'$.grade') grade,JSON_VALUE(details,'$.salary') salary FROM dokumen_sdm WHERE id=? AND unit_code=? AND kind='vacancy' AND state='Disetujui' FOR UPDATE",[id(data.positionId),a.unit]);
  if(!job||data.title!==job.title||(job.grade&&data.grade!==job.grade)||cents(data.salary)!==cents(job.salary)) fail(409,"Sumber jabatan berubah. HRGA perlu memilih kembali jabatan dari lowongan yang disetujui.");
  }
  return;

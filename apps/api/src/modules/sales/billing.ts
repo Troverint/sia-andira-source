@@ -18,7 +18,7 @@ import { code } from "../production/shared.ts";
 import { postProductFlow } from "../inventory/product-pools.ts";
 export async function controlLine(c: Ctx, key: unknown) {
 	const [x] = await c.db.query(
-		"SELECT t.*,r.line_id FROM sales_controls t JOIN sales_shipments s ON s.id=t.shipment_id JOIN sales_reservations r ON r.id=s.reservation_id JOIN sales_documents d ON d.id=t.id WHERE t.id=? AND d.unit_code=? AND d.day<=? FOR UPDATE",
+		"SELECT t.*,r.line_id FROM pengalihan_kendali t JOIN surat_jalan s ON s.id=t.shipment_id JOIN pencadangan_persediaan r ON r.id=s.reservation_id JOIN dokumen_penjualan d ON d.id=t.id WHERE t.id=? AND d.unit_code=? AND d.day<=? FOR UPDATE",
 		[id(key), c.a.unit, c.day],
 	);
 	if (!x) fail(404, "Porsi serah terima tidak ditemukan.");
@@ -67,7 +67,7 @@ export async function invoice(c: Ctx) {
 				available,
 			);
 			await c.db.query(
-				"UPDATE sales_controls SET billed_qty=billed_qty+? WHERE id=?",
+				"UPDATE pengalihan_kendali SET billed_qty=billed_qty+? WHERE id=?",
 				[decimal(q, 3), x.id],
 			);
 			addLeg(legs, unbilledAccount(l.billing_right), -value);
@@ -81,7 +81,7 @@ export async function invoice(c: Ctx) {
 				fail(409, "Tagihan awal tidak diizinkan atau melebihi pesanan.");
 			value = netAt(used + q, l.price) - netAt(used, l.price);
 			await c.db.query(
-				"UPDATE sales_lines SET advance_qty=advance_qty+? WHERE id=?",
+				"UPDATE rincian_pesanan_penjualan SET advance_qty=advance_qty+? WHERE id=?",
 				[decimal(q, 3), l.id],
 			);
 			addLeg(legs, "2304", -value);
@@ -90,7 +90,7 @@ export async function invoice(c: Ctx) {
 			fail(422, "Nilai tagihan setelah pembulatan harus positif.");
 		if (!billed.has(l.id)) {
 			const [prev] = await c.db.query(
-				"SELECT COALESCE(SUM(net),0) amount FROM sales_invoice_lines WHERE line_id=?",
+				"SELECT COALESCE(SUM(net),0) amount FROM rincian_faktur_penjualan WHERE line_id=?",
 				[l.id],
 			);
 			billed.set(l.id, cents(prev.amount, true));
@@ -101,7 +101,7 @@ export async function invoice(c: Ctx) {
 		totalNet += value;
 		totalTax += tax;
 		lines.push({ id: l.id, control: ctrl?.x.id ?? null, q, n: value, t: tax });
-		await c.db.query("UPDATE sales_lines SET billed=billed+? WHERE id=?", [
+		await c.db.query("UPDATE rincian_pesanan_penjualan SET billed=billed+? WHERE id=?", [
 			decimal(value + tax),
 			l.id,
 		]);
@@ -118,7 +118,7 @@ export async function invoice(c: Ctx) {
 		c.doc,
 		decimal(total),
 	);
-	await c.db.query("INSERT INTO sales_invoices VALUES(?,?,?,?,?,?)", [
+	await c.db.query("INSERT INTO faktur_penjualan VALUES(?,?,?,?,?,?)", [
 		c.doc,
 		cust,
 		open,
@@ -128,10 +128,10 @@ export async function invoice(c: Ctx) {
 	]);
 	for (const l of lines)
 		await c.db.query(
-			"INSERT INTO sales_invoice_lines(invoice_id,line_id,control_id,qty,net,tax) VALUES(?,?,?,?,?,?)",
+			"INSERT INTO rincian_faktur_penjualan(invoice_id,line_id,control_id,qty,net,tax) VALUES(?,?,?,?,?,?)",
 			[c.doc, l.id, l.control, decimal(l.q, 3), decimal(l.n), decimal(l.t)],
 		);
-	await c.db.query("INSERT INTO sales_ar_changes VALUES(?,?,?)", [
+	await c.db.query("INSERT INTO mutasi_piutang VALUES(?,?,?)", [
 		c.doc,
 		c.doc,
 		decimal(total),
@@ -143,12 +143,12 @@ export async function invoice(c: Ctx) {
 export async function getInvoice(c: Ctx, key: unknown) {
 	const s = await source(c, key, ["invoices"]);
 	const [later] = await c.db.query(
-		"SELECT 1 FROM sales_ar_changes a JOIN sales_documents d ON d.id=a.doc_id WHERE invoice_id=? AND d.day>? LIMIT 1",
+		"SELECT 1 FROM mutasi_piutang a JOIN dokumen_penjualan d ON d.id=a.doc_id WHERE invoice_id=? AND d.day>? LIMIT 1",
 		[s.id, c.day],
 	);
 	if (later) fail(409, "Tanggal mendahului perubahan piutang.");
 	const [r] = await c.db.query(
-		"SELECT i.*,o.outstanding_amount FROM sales_invoices i JOIN open_items o ON o.id=i.open_item_id WHERE i.id=? FOR UPDATE",
+		"SELECT i.*,o.outstanding_amount FROM faktur_penjualan i JOIN utang_piutang o ON o.id=i.open_item_id WHERE i.id=? FOR UPDATE",
 		[s.id],
 	);
 	return r;
@@ -171,10 +171,10 @@ export async function receiveReturn(c: Ctx) {
 		x.flow_id,
 	);
 	await c.db.query(
-		"UPDATE sales_controls SET returned_qty=returned_qty+? WHERE id=?",
+		"UPDATE pengalihan_kendali SET returned_qty=returned_qty+? WHERE id=?",
 		[decimal(q, 3), x.id],
 	);
-	await c.db.query("INSERT INTO sales_returns VALUES(?,?,?,?,?,?,?)", [
+	await c.db.query("INSERT INTO retur_penjualan VALUES(?,?,?,?,?,?,?)", [
 		c.doc,
 		x.shipment_id,
 		x.id,
@@ -194,7 +194,7 @@ export async function receiveReturn(c: Ctx) {
 export async function returnQC(c: Ctx) {
 	const s = await source(c, c.b.returnId, ["returns", "dispute"]);
 	const [r] = await c.db.query(
-		"SELECT * FROM sales_returns WHERE id=? FOR UPDATE",
+		"SELECT * FROM retur_penjualan WHERE id=? FOR UPDATE",
 		[s.id],
 	);
 	if (!r) fail(404, "Retur tidak tersedia.");
@@ -224,12 +224,12 @@ export async function returnQC(c: Ctx) {
 		);
 	} else {
 		const [dest] = await c.db.query(
-			"SELECT id FROM master_records WHERE unit_code=? AND kind='location' AND active=1 AND code NOT IN ('KAR','ULANG','RET-Q','TRANSIT') AND id=?",
+			"SELECT id FROM data_induk WHERE unit_code=? AND kind='location' AND active=1 AND code NOT IN ('KAR','ULANG','RET-Q','TRANSIT') AND id=?",
 			[c.a.unit, id(c.b.locationId)],
 		);
 		if (!dest) fail(422, "Gudang jual tidak tersedia.");
 		await transfer(c, l.item_id, loc, lot, dest.id, `QC-S-${c.doc}`, q);
-		await c.db.query("INSERT INTO sales_release_lots VALUES(?,?,?,?,?)", [
+		await c.db.query("INSERT INTO lot_retur_lulus_mutu VALUES(?,?,?,?,?)", [
 			c.doc,
 			s.id,
 			l.item_id,
@@ -238,12 +238,12 @@ export async function returnQC(c: Ctx) {
 		]);
 	}
 	await c.db.query(
-		"UPDATE sales_returns SET remaining=remaining-? WHERE id=?",
+		"UPDATE retur_penjualan SET remaining=remaining-? WHERE id=?",
 		[decimal(q, 3), s.id],
 	);
 }
 export async function creditNote(c: Ctx) {
-	const [l] = await c.db.query("SELECT * FROM sales_invoice_lines WHERE id=?", [
+	const [l] = await c.db.query("SELECT * FROM rincian_faktur_penjualan WHERE id=?", [
 		id(c.b.invoiceLineId),
 	]);
 	if (!l) fail(404, "Baris invoice tidak ditemukan.");
@@ -257,11 +257,11 @@ export async function creditNote(c: Ctx) {
 		// Advance invoices earn their rights in issue order on each SO line.
 		const { order_id } = await line(c, l.line_id);
 		const [earned] = await c.db.query(
-			"SELECT COALESCE(SUM(t.pre_net),0) amount FROM sales_controls t JOIN sales_shipments s ON s.id=t.shipment_id JOIN sales_reservations r ON r.id=s.reservation_id WHERE r.line_id=?",
+			"SELECT COALESCE(SUM(t.pre_net),0) amount FROM pengalihan_kendali t JOIN surat_jalan s ON s.id=t.shipment_id JOIN pencadangan_persediaan r ON r.id=s.reservation_id WHERE r.line_id=?",
 			[l.line_id],
 		);
 		const [earlier] = await c.db.query(
-			"SELECT COALESCE(SUM(net),0) amount FROM sales_invoice_lines WHERE line_id=? AND control_id IS NULL AND id<?",
+			"SELECT COALESCE(SUM(net),0) amount FROM rincian_faktur_penjualan WHERE line_id=? AND control_id IS NULL AND id<?",
 			[l.line_id, l.id],
 		);
 		if (n + used + cents(earlier.amount, true) > cents(earned.amount, true))
@@ -274,7 +274,7 @@ export async function creditNote(c: Ctx) {
 	if (c.b.returnId) {
 		ret = (await source(c, c.b.returnId, ["returns"])).id;
 		const [r] = await c.db.query(
-			"SELECT r.qty,t.id control_id,t.net,t.qty control_qty,z.line_id FROM sales_returns r JOIN sales_controls t ON t.id=r.control_id JOIN sales_shipments s ON s.id=t.shipment_id JOIN sales_reservations z ON z.id=s.reservation_id WHERE r.id=?",
+			"SELECT r.qty,t.id control_id,t.net,t.qty control_qty,z.line_id FROM retur_penjualan r JOIN pengalihan_kendali t ON t.id=r.control_id JOIN surat_jalan s ON s.id=t.shipment_id JOIN pencadangan_persediaan z ON z.id=s.reservation_id WHERE r.id=?",
 			[ret],
 		);
 		if (
@@ -284,7 +284,7 @@ export async function creditNote(c: Ctx) {
 		)
 			fail(409, "Sumber retur berbeda dari tagihan.");
 		const [prior] = await c.db.query(
-			"SELECT COALESCE(SUM(net),0) used FROM sales_credit_notes WHERE return_id=?",
+			"SELECT COALESCE(SUM(net),0) used FROM nota_kredit WHERE return_id=?",
 			[ret],
 		);
 		if (
@@ -294,7 +294,7 @@ export async function creditNote(c: Ctx) {
 			fail(409, "Nilai koreksi melebihi porsi retur.");
 	}
 	const t = slice(cents(l.tax, true), used, n, total);
-	await c.db.query("INSERT INTO sales_credit_notes VALUES(?,?,?,?,?,NULL)", [
+	await c.db.query("INSERT INTO nota_kredit VALUES(?,?,?,?,?,NULL)", [
 		c.doc,
 		l.id,
 		ret,
@@ -303,7 +303,7 @@ export async function creditNote(c: Ctx) {
 	]);
 	// Reserve this portion until its independent approval.
 	await c.db.query(
-		"UPDATE sales_invoice_lines SET credited_net=credited_net+?,credited_tax=credited_tax+? WHERE id=?",
+		"UPDATE rincian_faktur_penjualan SET credited_net=credited_net+?,credited_tax=credited_tax+? WHERE id=?",
 		[decimal(n), decimal(t), l.id],
 	);
 }
@@ -311,7 +311,7 @@ export async function approveCredit(c: Ctx) {
 	const d = await source(c, c.b.noteId, ["credit-notes"]);
 	if (d.actor_id === c.a.id) fail(409, "Perlu persetujuan terpisah.");
 	const [n] = await c.db.query(
-		"SELECT n.*,l.invoice_id FROM sales_credit_notes n JOIN sales_invoice_lines l ON l.id=n.invoice_line_id WHERE n.id=? FOR UPDATE",
+		"SELECT n.*,l.invoice_id FROM nota_kredit n JOIN rincian_faktur_penjualan l ON l.id=n.invoice_line_id WHERE n.id=? FOR UPDATE",
 		[d.id],
 	);
 	if (n.approved_doc) fail(409, "Nota sudah diposting.");
@@ -325,16 +325,16 @@ export async function approveCredit(c: Ctx) {
 	if (offset) await arChange(c, i.id, i.open_item_id, -offset);
 	if (credit) {
 		await c.db.query(
-			"INSERT INTO sales_funds VALUES(?,?,NULL,NULL,'credit',?,?)",
+			"INSERT INTO dana_pelanggan VALUES(?,?,NULL,NULL,'credit',?,?)",
 			[c.doc, i.customer_id, decimal(credit), decimal(credit)],
 		);
-		await c.db.query("INSERT INTO sales_fund_changes VALUES(?,?,?)", [
+		await c.db.query("INSERT INTO mutasi_dana_pelanggan VALUES(?,?,?)", [
 			c.doc,
 			c.doc,
 			decimal(credit),
 		]);
 	}
-	await c.db.query("UPDATE sales_credit_notes SET approved_doc=? WHERE id=?", [
+	await c.db.query("UPDATE nota_kredit SET approved_doc=? WHERE id=?", [
 		c.doc,
 		d.id,
 	]);

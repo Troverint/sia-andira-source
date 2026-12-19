@@ -41,7 +41,7 @@ export async function weigh(db: DB, a: Actor, b: Input) {
 			? (await master(db, a, b.vendorId, "party")).id
 			: null;
 	const r = await db.query(
-		"INSERT INTO purchase_inspections(unit_code,ticket,source_kind,vendor_id,inspected_on,net_qty,deduction,approved_by) VALUES(?,?,?,?,?,?,?,?)",
+		"INSERT INTO pemeriksaan_penerimaan(unit_code,ticket,source_kind,vendor_id,inspected_on,net_qty,deduction,approved_by) VALUES(?,?,?,?,?,?,?,?)",
 		[
 			a.unit,
 			reference(b.ticket),
@@ -54,7 +54,7 @@ export async function weigh(db: DB, a: Actor, b: Input) {
 		],
 	);
 	await db.query(
-		"INSERT INTO production_weighing(inspection_id,gross,tare,origin,vehicle,driver,weighed_at,bunches,grade_note,measured_deduction,decision,return_reference,unripe_qty) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		"INSERT INTO penimbangan_tbs(inspection_id,gross,tare,origin,vehicle,driver,weighed_at,bunches,grade_note,measured_deduction,decision,return_reference,unripe_qty) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
 		[
 			r.insertId,
 			decimal(gross, 3),
@@ -80,7 +80,7 @@ export async function receive(db: DB, a: Actor, b: Input) {
 	const inspection = id(b.inspectionId),
 		day = date(b.date);
 	const [r] = await db.query(
-		"SELECT net_qty,deduction FROM purchase_inspections WHERE id=? AND unit_code=? AND source_kind='internal' AND inspected_on<=? FOR UPDATE",
+		"SELECT net_qty,deduction FROM pemeriksaan_penerimaan WHERE id=? AND unit_code=? AND source_kind='internal' AND inspected_on<=? FOR UPDATE",
 		[inspection, a.unit, day],
 	);
 	if (!r) fail(422, "Tiket internal tidak tersedia.");
@@ -105,7 +105,7 @@ export async function receive(db: DB, a: Actor, b: Input) {
 				str(b.lot, 60),
 				inspection,
 			);
-			await db.query("INSERT INTO tbs_receipt_claims VALUES(?,?)", [
+			await db.query("INSERT INTO kendali_penerimaan_tbs VALUES(?,?)", [
 				inspection,
 				e,
 			]);
@@ -147,7 +147,7 @@ export async function createBatch(db: DB, a: Actor, b: Input) {
 	const {minutes,down,reason}=shiftTiming(b);
 	await lockPeriod(db,day);
 	const [found] = await db.query(
-		"SELECT * FROM payroll_batches WHERE unit_code=? AND reference=? FOR UPDATE",
+		"SELECT * FROM batch_biaya_tenaga_kerja WHERE unit_code=? AND reference=? FOR UPDATE",
 		[a.unit, ref],
 	);
 	if (
@@ -160,13 +160,13 @@ export async function createBatch(db: DB, a: Actor, b: Input) {
 		Number(
 			(
 				await db.query(
-					"INSERT INTO payroll_batches(unit_code,reference,month_key,center_id,verified_by) VALUES(?,?,?,?,?)",
+					"INSERT INTO batch_biaya_tenaga_kerja(unit_code,reference,month_key,center_id,verified_by) VALUES(?,?,?,?,?)",
 					[a.unit, ref, day.slice(0, 7), center.id, a.id],
 				)
 			).insertId,
 		);
 	await db.query(
-		"INSERT INTO production_batches(id,day,shift_name,shift_minutes,downtime,stop_reason) VALUES(?,?,?,?,?,?)",
+		"INSERT INTO batch_produksi(id,day,shift_name,shift_minutes,downtime,stop_reason) VALUES(?,?,?,?,?,?)",
 		[key, day, str(b.shift, 32), minutes, down,reason],
 	);
 	return { id: key };
@@ -181,7 +181,7 @@ export async function reviseBatch(db: DB, a: Actor, b: Input) {
 	await lockPeriod(db, d.business_day);
 	const {minutes,down,reason}=shiftTiming(b),shift=str(b.shift,32);
 	await db.query(
-		"UPDATE production_batches SET shift_name=?, shift_minutes=?, downtime=?,stop_reason=?,version=version+1 WHERE id=?",
+		"UPDATE batch_produksi SET shift_name=?, shift_minutes=?, downtime=?,stop_reason=?,version=version+1 WHERE id=?",
 		[shift, minutes, down, reason,d.id],
 	);
 	await audit(
@@ -232,13 +232,13 @@ export async function processBatch(db: DB, a: Actor, b: Input) {
 				origin = null;
 			if (loc.code === "ULANG") {
 				const [src] = await db.query(
-					"SELECT x.id,x.quantity,x.amount+COALESCE((SELECT SUM(delta) FROM disposition_cost_changes WHERE disposition_id=x.id),0) amount FROM production_actions x JOIN production_outputs o ON o.id=x.output_id WHERE x.kind='rework' AND x.unit_code=? AND CONCAT('M4-D-',x.id)=? AND o.item_id=? AND x.day<=?",
+					"SELECT x.id,x.quantity,x.amount+COALESCE((SELECT SUM(delta) FROM perubahan_biaya_disposisi WHERE disposition_id=x.id),0) amount FROM tindakan_produksi x JOIN hasil_produksi o ON o.id=x.output_id WHERE x.kind='rework' AND x.unit_code=? AND CONCAT('M4-D-',x.id)=? AND o.item_id=? AND x.day<=?",
 					[a.unit, lot, item.id, day],
 				);
 				if (!src) fail(422, "Sumber olah ulang tidak valid.");
 				origin = src.id;
 				const [previous] = await db.query(
-					"SELECT COALESCE(SUM(qty),0) used FROM production_inputs WHERE rework_id=?",
+					"SELECT COALESCE(SUM(qty),0) used FROM rincian_bahan_produksi WHERE rework_id=?",
 					[origin],
 				);
 				value = slice(
@@ -256,7 +256,7 @@ export async function processBatch(db: DB, a: Actor, b: Input) {
 			}
 			material += value;
 			await move(db, e, ++line, item.id, loc.id, lot, -q, origin ? 0n : -value);
-			await db.query("INSERT INTO production_inputs VALUES(?,?,?,?,?,?,?,?)", [
+			await db.query("INSERT INTO rincian_bahan_produksi VALUES(?,?,?,?,?,?,?,?)", [
 				k,
 				index + 1,
 				item.id,
@@ -290,7 +290,7 @@ export async function processBatch(db: DB, a: Actor, b: Input) {
 				item = await code(db, a, "item", String(row.item)),
 				v = slice(cost, used, q, total);
 			const o = await db.query(
-				"INSERT INTO production_outputs(batch_id,item_id,qty,amount,reason) VALUES(?,?,?,?,?)",
+				"INSERT INTO hasil_produksi(batch_id,item_id,qty,amount,reason) VALUES(?,?,?,?,?)",
 				[k, item, decimal(q, 3), decimal(v), q ? "" : str(row.reason, 200)],
 			);
 			if (q)
@@ -312,7 +312,7 @@ export async function processBatch(db: DB, a: Actor, b: Input) {
 		addLeg(legs, "5203", -oh);
 		if (stockCost + oh) await writeJournal(db, a.unit, e, day, legs);
 		await db.query(
-			"UPDATE production_batches SET state='processed',material=?,overhead=?,version=version+1 WHERE id=?",
+			"UPDATE batch_produksi SET state='processed',material=?,overhead=?,version=version+1 WHERE id=?",
 			[decimal(material), decimal(oh), k],
 		);
 	});

@@ -64,14 +64,14 @@ export async function actor(
 	permission?: string,
 ): Promise<Actor> {
 	const [row] = await db.query(
-		`SELECT u.id,u.name,s.role_code role,s.unit_code unit FROM sessions s
- JOIN users u ON u.id=s.user_id AND u.active=1 JOIN user_roles g ON g.user_id=u.id AND g.role_code=s.role_code AND g.unit_code=s.unit_code
+		`SELECT u.id,u.name,s.role_code role,s.unit_code unit FROM sesi s
+ JOIN pengguna u ON u.id=s.user_id AND u.active=1 JOIN peran_pengguna g ON g.user_id=u.id AND g.role_code=s.role_code AND g.unit_code=s.unit_code
  WHERE token_hash=? AND revoked=0 AND expires_at>UTC_TIMESTAMP() LOCK IN SHARE MODE`,
 		[digest(sessionToken(req))],
 	);
 	if (!row) fail(401, "Silakan masuk kembali.");
 	const rows = await db.query(
-		"SELECT permission FROM role_permissions WHERE role_code=?",
+		"SELECT permission FROM hak_akses WHERE role_code=?",
 		[row.role],
 	);
 	const permissions = rows.map((r: { permission: string }) => r.permission);
@@ -79,7 +79,7 @@ export async function actor(
 		fail(403, "Peran ini tidak memiliki izin.");
 	if (permissions.includes("period")) {
 		const missing = await db.query(
-			"SELECT code FROM units WHERE NOT EXISTS(SELECT 1 FROM user_roles g WHERE g.unit_code=units.code AND g.user_id=? AND g.role_code=?) LIMIT 1",
+			"SELECT code FROM unit_kerja WHERE NOT EXISTS(SELECT 1 FROM peran_pengguna g WHERE g.unit_code=unit_kerja.code AND g.user_id=? AND g.role_code=?) LIMIT 1",
 			[row.id, row.role],
 		);
 		if (missing.length) permissions.splice(permissions.indexOf("period"), 1);
@@ -120,7 +120,7 @@ export async function audit(
 	doc: number | null = null,
 ) {
 	await db.query(
-		"INSERT INTO audit_entries(unit_code,actor_id,document_id,action,details,actor_role,document_version) VALUES(?,?,?,?,?,?,(SELECT version FROM documents WHERE id=?))",
+		"INSERT INTO log_audit(unit_code,actor_id,document_id,action,details,actor_role,document_version) VALUES(?,?,?,?,?,?,(SELECT version FROM dokumen WHERE id=?))",
 		[a.unit, a.id, doc, action, details, a.role, doc],
 	);
 }

@@ -24,7 +24,7 @@ export const key = (req: FastifyRequest) =>
 	id((req.params as { id: string }).id);
 export async function lockPeriod(db: DB, day: string) {
 	const [p] = await db.query(
-		"SELECT closed FROM accounting_periods WHERE month_key=? LOCK IN SHARE MODE",
+		"SELECT closed FROM periode_akuntansi WHERE month_key=? LOCK IN SHARE MODE",
 		[day.slice(0, 7)],
 	);
 	if (!p || p.closed) fail(409, "Periode akuntansi belum terbuka.");
@@ -56,16 +56,16 @@ export async function writeJournal(
 	if (!entries.length || entries.reduce((acc, [, n]) => acc + n, 0n) !== 0n)
 		fail(409, "Jurnal tidak seimbang.");
 	const journal = await db.query(
-		"INSERT INTO journal_entries(event_id,effective_date) VALUES(?,?)",
+		"INSERT INTO jurnal(event_id,effective_date) VALUES(?,?)",
 		[event, day],
 	);
 	for (const [i, [code, n]] of entries.entries()) {
 		const [account] = await db.query(
-			"SELECT id FROM master_records WHERE unit_code=? AND kind='account' AND code=? AND active=1 LOCK IN SHARE MODE",
+			"SELECT id FROM data_induk WHERE unit_code=? AND kind='account' AND code=? AND active=1 LOCK IN SHARE MODE",
 			[unit, code],
 		);
 		if (!account) fail(422, `Akun ${code} belum aktif.`);
-		await db.query("INSERT INTO journal_lines VALUES(?,?,?,?,?)", [
+		await db.query("INSERT INTO jurnal_baris VALUES(?,?,?,?,?)", [
 			journal.insertId,
 			i + 1,
 			account.id,

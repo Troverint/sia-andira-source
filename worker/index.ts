@@ -171,7 +171,7 @@ const portal = {
 					data: (
 						await db
 							.prepare(
-								"SELECT code,label FROM demo_cycles ORDER BY sort_order,code",
+								"SELECT code,label FROM siklus_demo ORDER BY sort_order,code",
 							)
 							.all()
 					).results,

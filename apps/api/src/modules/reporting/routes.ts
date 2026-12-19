@@ -18,35 +18,35 @@ const reports: Record<string, Report> = {
 			"Neto",
 		],
 		sql: `SELECT * FROM (SELECT r.unit_code,r.id ID,r.id Payroll_asal,r.posting_date Tanggal,r.month_key Periode,r.kind Jenis,r.state Status,SUM(l.gross) Bruto,SUM(l.take_home) Neto
- FROM payroll_runs r LEFT JOIN payroll_lines l ON l.run_id=r.id GROUP BY r.id
+ FROM penggajian r LEFT JOIN rincian_penggajian l ON l.run_id=r.id GROUP BY r.id
  UNION ALL SELECT r.unit_code,CONCAT('K-',c.id),r.id,c.posting_date,r.month_key,CONCAT('Koreksi ',r.kind),c.state,c.cost_delta,c.cost_delta-c.tax_delta
- FROM payroll_corrections c JOIN payroll_runs r ON r.id=c.run_id WHERE c.state='posted') movements WHERE unit_code=?`,
+ FROM koreksi_penggajian c JOIN penggajian r ON r.id=c.run_id WHERE c.state='posted') movements WHERE unit_code=?`,
 	},
 	costs: {
 		permissions: ["payroll.read", "finance.read"],
 		columns: ["ID", "Tanggal", "Pusat", "Kategori", "Nominal"],
 		sql: `SELECT IF(a.correction_id=0,CONCAT(a.line_id,'-',a.sequence),CONCAT('K-',a.correction_id)) ID,a.posting_date Tanggal,m.name Pusat,a.category Kategori,a.amount Nominal
- FROM ${postedAllocations} a JOIN master_records m ON m.id=a.center_id WHERE a.unit_code=?`,
+ FROM ${postedAllocations} a JOIN data_induk m ON m.id=a.center_id WHERE a.unit_code=?`,
 	},
 	attendance: {
 		permissions: ["hr.read"],
 		columns: ["ID", "Tanggal", "Karyawan", "Status", "Lembur"],
-		sql: "SELECT t.id ID,t.day Tanggal,e.name Karyawan,t.status Status,t.overtime Lembur FROM attendance_records t JOIN employees e ON e.id=t.employee_id WHERE e.unit_code=?",
+		sql: "SELECT t.id ID,t.day Tanggal,e.name Karyawan,t.status Status,t.overtime Lembur FROM presensi t JOIN karyawan e ON e.id=t.employee_id WHERE e.unit_code=?",
 	},
 	purchases: {
 		permissions: ["buy", "finance.read", "post"],
 		columns: ["ID", "Tanggal", "Referensi", "Jenis", "Status", "Lokasi"],
-		sql: "SELECT d.id ID,d.effective_date Tanggal,d.reference Referensi,d.kind Jenis,d.state Status,m.code Lokasi FROM purchase_documents d LEFT JOIN purchase_documents parent ON parent.id=d.parent_id LEFT JOIN master_records m ON m.id=COALESCE(d.location_id,parent.location_id) WHERE d.unit_code=?",
+		sql: "SELECT d.id ID,d.effective_date Tanggal,d.reference Referensi,d.kind Jenis,d.state Status,m.code Lokasi FROM dokumen_pengadaan d LEFT JOIN dokumen_pengadaan parent ON parent.id=d.parent_id LEFT JOIN data_induk m ON m.id=COALESCE(d.location_id,parent.location_id) WHERE d.unit_code=?",
 	},
 	production: {
 		permissions: ["production.work", "inspect", "approve"],
 		columns: ["ID", "Tanggal", "Referensi", "Jenis"],
-		sql: "SELECT id ID,day Tanggal,reference Referensi,kind Jenis FROM production_actions WHERE unit_code=?",
+		sql: "SELECT id ID,day Tanggal,reference Referensi,kind Jenis FROM tindakan_produksi WHERE unit_code=?",
 	},
 	sales: {
 		permissions: ["sales.read"],
 		columns: ["ID", "Tanggal", "Referensi", "Jenis"],
-		sql: "SELECT id ID,day Tanggal,reference Referensi,kind Jenis FROM sales_documents WHERE unit_code=?",
+		sql: "SELECT id ID,day Tanggal,reference Referensi,kind Jenis FROM dokumen_penjualan WHERE unit_code=?",
 	},
 };
 type HRReport = {
@@ -132,7 +132,7 @@ for (const [name, { kinds, permissions, fields }] of Object.entries(
 			"Status",
 			...Object.keys(fields),
 		],
-		sql: `SELECT r.id ID,r.day Tanggal,r.reference Referensi,r.kind Jenis,e.name Karyawan,r.state Status,${extra.join(",")} FROM hr_records r LEFT JOIN employees e ON e.id=r.employee_id WHERE r.unit_code=? AND r.kind IN (${kindsSQL})`,
+		sql: `SELECT r.id ID,r.day Tanggal,r.reference Referensi,r.kind Jenis,e.name Karyawan,r.state Status,${extra.join(",")} FROM dokumen_sdm r LEFT JOIN karyawan e ON e.id=r.employee_id WHERE r.unit_code=? AND r.kind IN (${kindsSQL})`,
 	};
 }
 function cell(v: unknown) {

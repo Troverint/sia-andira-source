@@ -25,7 +25,7 @@ export function database(filename=":memory:") {
 						.get();
 					return { results: rows, meta };
 				} catch (e) {
-					if (!q.startsWith("UPDATE demo_state"))
+					if (!q.startsWith("UPDATE status_demo"))
 						console.error("SQL", q.slice(0, 280));
 					throw e;
 				}

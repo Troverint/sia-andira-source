@@ -53,9 +53,9 @@ async function post(role, path, payload, version?, token?) {
 await post("admin", "auth/logout", {});
 cookies.clear();
 DB.db.exec(
-	"UPDATE purchase_budgets SET ceiling=30000000 WHERE month_key='2026-12'",
+	"UPDATE anggaran_pembelian SET ceiling=30000000 WHERE month_key='2026-12'",
 );
-const watched=["payment_destinations","payment_vouchers","payment_lines","payment_attempts","payment_settlements","sales_documents","posting_events","stock_movements","stock_balances","sales_fulfillment_history","journal_entries","journal_lines","open_items","sales_controls","sales_lines","sales_reservations","sales_shipments","sales_invoices","sales_invoice_lines","sales_funds","sales_allocations","bank_transactions","bank_accounts"];
+const watched=["tujuan_pembayaran","voucher_pembayaran","rincian_voucher_pembayaran","percobaan_pembayaran","pembayaran","dokumen_penjualan","pencatatan_transaksi","mutasi_persediaan","persediaan","riwayat_pemenuhan_pesanan","jurnal","jurnal_baris","utang_piutang","pengalihan_kendali","rincian_pesanan_penjualan","pencadangan_persediaan","surat_jalan","faktur_penjualan","rincian_faktur_penjualan","dana_pelanggan","alokasi_pembayaran","mutasi_bank","kas_bank"];
 function snapshot(){
  return watched.map(t=>JSON.stringify(DB.db.prepare("SELECT * FROM "+t+" ORDER BY rowid").all()));
 }
@@ -69,7 +69,7 @@ const doc = async(role: string, path: string, tag: string, fields: Fields) =>{
    await assert.rejects(post(role,path,{...part,reference:ref(tag+"-OTHER")}),/409/);
    assert.deepEqual(snapshot(),snap);
    await post(role,path,{...part,reference:ref(tag+"-NEXT"),evidence:"OTHER-PROOF"});
-   assert.equal(DB.db.prepare("SELECT SUM(qty) n FROM sales_shipments WHERE reservation_id=?").get(fields.reservationId).n,4);
+   assert.equal(DB.db.prepare("SELECT SUM(qty) n FROM surat_jalan WHERE reservation_id=?").get(fields.reservationId).n,4);
    console.log("Partial dispatch OK");process.exit(0);
  }
  const first=await post(role,path,payload);
@@ -97,7 +97,7 @@ async function purchase(
 	fields: Fields,
 ) {
 	const found = await one(
-		"SELECT id,note FROM purchase_documents WHERE unit_code='PKS' AND kind=? AND reference=?",
+		"SELECT id,note FROM dokumen_pengadaan WHERE unit_code='PKS' AND kind=? AND reference=?",
 		[kind, ref(kind)],
 	);
 	if (found) {
@@ -109,12 +109,12 @@ async function purchase(
 const firstLine = async (id: number) =>
 	(
 		await one(
-			"SELECT id FROM purchase_lines WHERE doc_id=? ORDER BY id LIMIT 1",
+			"SELECT id FROM rincian_pengadaan WHERE doc_id=? ORDER BY id LIMIT 1",
 			[id],
 		)
 	).id;
 async function purchaseState(id: number) {
-	return one("SELECT state,version FROM purchase_documents WHERE id=?", [id]);
+	return one("SELECT state,version FROM dokumen_pengadaan WHERE id=?", [id]);
 }
 async function approve(id: number) {
 	const row = await purchaseState(id);
@@ -144,7 +144,7 @@ async function postPurchase(
 }
 async function seedPeople() {
 	const staff = await one(
-		"SELECT id FROM employees WHERE unit_code='PKS' AND number='DEMO-PKS-01'",
+		"SELECT id FROM karyawan WHERE unit_code='PKS' AND number='DEMO-PKS-01'",
 	);
 	assert.ok(staff, "Teknisi latihan belum tersedia.");
 	const create = (role: string, kind: string, tag: string, fields: Fields) =>
@@ -155,7 +155,7 @@ async function seedPeople() {
 		action: string,
 		fields: Fields = {},
 	) {
-		const row = await one("SELECT version FROM hr_records WHERE id=?", [id]);
+		const row = await one("SELECT version FROM dokumen_sdm WHERE id=?", [id]);
 		if (row.version === 1)
 			await post(role, "support/records/" + id + "/" + action, {
 				day,
@@ -208,12 +208,12 @@ async function seedPeople() {
 }
 async function seed() {
 	const payroll = await one(
-		"SELECT r.id,r.state,r.version FROM payroll_runs r JOIN audit_entries a ON a.unit_code=r.unit_code AND a.action='demo.payroll.period' AND a.details=CAST(r.id AS CHAR) WHERE r.unit_code='PKS' AND r.kind='regular' AND r.month_key='2026-12'",
+		"SELECT r.id,r.state,r.version FROM penggajian r JOIN log_audit a ON a.unit_code=r.unit_code AND a.action='demo.payroll.period' AND a.details=CAST(r.id AS CHAR) WHERE r.unit_code='PKS' AND r.kind='regular' AND r.month_key='2026-12'",
 	);
 	assert.ok(payroll, "Payroll demo Desember 2026 belum tersedia.");
 	if (extra) {
 		const done = await one(
-			"SELECT id FROM sales_documents WHERE unit_code='PKS' AND reference=?",
+			"SELECT id FROM dokumen_penjualan WHERE unit_code='PKS' AND reference=?",
 			[ref("PELUNASAN-CPO")],
 		);
 		if (done) {
@@ -222,7 +222,7 @@ async function seed() {
 		}
 	}
 	const completed = await one(
-		"SELECT s.id FROM payment_settlements s JOIN payment_attempts a ON a.id=s.attempt_id JOIN payment_lines l ON l.id=a.line_id JOIN payment_vouchers v ON v.id=l.voucher_id WHERE v.unit_code='PKS' AND v.reference=? AND a.command_key=?",
+		"SELECT s.id FROM pembayaran s JOIN percobaan_pembayaran a ON a.id=s.attempt_id JOIN rincian_voucher_pembayaran l ON l.id=a.line_id JOIN voucher_pembayaran v ON v.id=l.voucher_id WHERE v.unit_code='PKS' AND v.reference=? AND a.command_key=?",
 		[ref("VOUCHER"), ref("EKSEKUSI")],
 	);
 	if (completed) {
@@ -235,18 +235,18 @@ async function seed() {
 		return;
 	}
 	const period = await one(
-		"SELECT closed FROM accounting_periods WHERE month_key='2026-12'",
+		"SELECT closed FROM periode_akuntansi WHERE month_key='2026-12'",
 	);
 	assert.ok(period && !period.closed, "Periode Desember 2026 harus terbuka.");
 	const records = await pool.query(
-		"SELECT id,code FROM master_records WHERE unit_code='PKS' AND active=1 AND code IN ('OPS','TBS','GD01','V001','CPO','PK')",
+		"SELECT id,code FROM data_induk WHERE unit_code='PKS' AND active=1 AND code IN ('OPS','TBS','GD01','V001','CPO','PK')",
 	);
 	const m = Object.fromEntries(
 		records.map((x: { id: number; code: string }) => [x.code, x.id]),
 	);
 	assert.equal(Object.keys(m).length, 6, "Master unit PKS belum lengkap");
 	const budgetSql =
-		"SELECT id FROM purchase_budgets WHERE center_id=? AND month_key='2026-12'";
+		"SELECT id FROM anggaran_pembelian WHERE center_id=? AND month_key='2026-12'";
 	let budget = await one(budgetSql, [m.OPS]);
 	if (!budget) {
 		await post("admin", "purchase/budgets", {
@@ -297,7 +297,7 @@ async function seed() {
 		);
 	const ticket =
 		(await one(
-			"SELECT id FROM purchase_inspections WHERE unit_code='PKS' AND ticket=?",
+			"SELECT id FROM pemeriksaan_penerimaan WHERE unit_code='PKS' AND ticket=?",
 			[ref("TIMBANG")],
 		)) ??
 		(await doc("qc", "purchase/inspections", "TIMBANG", {
@@ -334,7 +334,7 @@ async function seed() {
 
 	const batch =
 		(await one(
-			"SELECT b.id FROM production_batches b JOIN payroll_batches p ON p.id=b.id WHERE p.unit_code='PKS' AND p.reference=?",
+			"SELECT b.id FROM batch_produksi b JOIN batch_biaya_tenaga_kerja p ON p.id=b.id WHERE p.unit_code='PKS' AND p.reference=?",
 			[ref("OLAH")],
 		)) ??
 		(await doc("produksi", "production/batches", "OLAH", {
@@ -344,12 +344,12 @@ async function seed() {
 		}));
 	if (!extra) {
 		const tech = await one(
-			"SELECT l.*,e.number FROM payroll_lines l JOIN employees e ON e.id=l.employee_id WHERE l.run_id=? AND e.number='DEMO-PKS-02'",
+			"SELECT l.*,e.number FROM rincian_penggajian l JOIN karyawan e ON e.id=l.employee_id WHERE l.run_id=? AND e.number='DEMO-PKS-02'",
 			[payroll.id],
 		);
 		assert.ok(tech, "Slip teknisi demo tidak ditemukan.");
 		const allocations = await pool.query(
-			"SELECT category,amount,batch_id FROM payroll_allocations WHERE line_id=?",
+			"SELECT category,amount,batch_id FROM alokasi_biaya_tk WHERE line_id=?",
 			[tech.id],
 		);
 		if (
@@ -394,12 +394,12 @@ async function seed() {
 		downtime: 0,
 	};
 	if (
-		(await one("SELECT state FROM production_batches WHERE id=?", [batch.id]))
+		(await one("SELECT state FROM batch_produksi WHERE id=?", [batch.id]))
 			.state === "draft"
 	)
 		await post("produksi", "production/revise", change);
 	await assert.rejects(post("produksi", "production/revise", change), /409/);
-	if((await one("SELECT state FROM production_batches WHERE id=?",[batch.id])).state==="draft"){
+	if((await one("SELECT state FROM batch_produksi WHERE id=?",[batch.id])).state==="draft"){
   const invalid={reference:ref("INVALID-OUTPUT"),date:day,note,version:2,batchId:batch.id,inputs:[{itemId:m.TBS,locationId:m.GD01,lot:ref("TBS"),qty:purchased}],outputs:[{item:"CPO",qty:purchased},{item:"PK",qty:"0.001"}]};
   const before=snapshot();
   await assert.rejects(post("produksi","production/process",invalid),/422.*neraca massa/);
@@ -423,10 +423,10 @@ async function seed() {
 	const cost = { batchId: batch.id, overhead: "0" };
 	await doc("produksi", "production/submit", "AJUKAN-HPP", cost);
 	await doc("manajer", "production/approve", "SETUJUI-HPP", cost);
-	const before = DB.db.prepare("SELECT count(*) n FROM posting_events").get().n;
+	const before = DB.db.prepare("SELECT count(*) n FROM pencatatan_transaksi").get().n;
 	await post("akuntansi", "production/preview", { ...cost, date: day });
 	assert.equal(
-		DB.db.prepare("SELECT count(*) n FROM posting_events").get().n,
+		DB.db.prepare("SELECT count(*) n FROM pencatatan_transaksi").get().n,
 		before,
 	);
 	await doc("akuntansi", "production/finalize", "FINAL-HPP", cost);
@@ -437,7 +437,7 @@ async function seed() {
 	});
 	const bank =
 		(await one(
-			"SELECT id FROM bank_accounts WHERE unit_code='PKS' AND code=?",
+			"SELECT id FROM kas_bank WHERE unit_code='PKS' AND code=?",
 			[ref("BANK")],
 		)) ??
 		(await post("admin", "finance/banks", {
@@ -465,7 +465,7 @@ async function seed() {
 	].sort((a, b) => (extra ? b.item.localeCompare(a.item) : 0))) {
 		const { item, qty, price } = sale;
 		const output = await one(
-			"SELECT id FROM production_outputs WHERE batch_id=? AND item_id=?",
+			"SELECT id FROM hasil_produksi WHERE batch_id=? AND item_id=?",
 			[batch.id, m[item]],
 		);
 		const qc = await doc("qc", "production/qc", "QC-" + item, {
@@ -498,7 +498,7 @@ async function seed() {
 		const revised = await doc("sales", "sales/amend", "UBAH-" + item, {
 			orderId: so.id,
 			lineId: (
-				await one("SELECT id FROM sales_lines WHERE order_id=?", [so.id])
+				await one("SELECT id FROM rincian_pesanan_penjualan WHERE order_id=?", [so.id])
 			).id,
 			qty,
 		});
@@ -510,7 +510,7 @@ async function seed() {
 			revision: revised.id,
 			orderId: so.id,
 		});
-		const line = await one("SELECT id FROM sales_lines WHERE order_id=?", [
+		const line = await one("SELECT id FROM rincian_pesanan_penjualan WHERE order_id=?", [
 			so.id,
 		]);
 		const reservation = await doc("gudang", "sales/reserve", "RES-" + item, {
@@ -564,15 +564,15 @@ async function seed() {
 	}
 }
 await seed();
-const n = DB.db.prepare("SELECT COUNT(*) n FROM journal_entries").get().n;
+const n = DB.db.prepare("SELECT COUNT(*) n FROM jurnal").get().n;
 assert.ok(n > 27);
 await seed();
 assert.equal(
 	n,
-	DB.db.prepare("SELECT COUNT(*) n FROM journal_entries").get().n,
+	DB.db.prepare("SELECT COUNT(*) n FROM jurnal").get().n,
 );
 assert.equal(
-	DB.db.prepare("select sum(debit-credit) n from journal_lines").get().n,
+	DB.db.prepare("select sum(debit-credit) n from jurnal_baris").get().n,
 	0,
 );
 assert.equal(DB.db.prepare("pragma foreign_key_check").all().length, 0);
@@ -580,18 +580,18 @@ console.log("Flow checks passed", n);
 
 await post("hrga", "profile", { displayName: "Latihan lokal" });
 assert.equal(
-	DB.db.prepare("select count(*) n from profile_preferences").get().n,
+	DB.db.prepare("select count(*) n from pengaturan_profil").get().n,
 	1,
 );
 const run = DB.db
-	.prepare("SELECT id,version FROM payroll_runs WHERE kind='regular'")
+	.prepare("SELECT id,version FROM penggajian WHERE kind='regular'")
 	.get();
 const route = "payroll/runs/" + run.id + "/";
-const demoId=role=>DB.db.prepare("SELECT id FROM users WHERE email=?").get(role+"@andira.test").id;
-const target=DB.db.prepare("SELECT l.id,l.employee_id,l.withholding,al.sequence,al.amount FROM payroll_lines l JOIN payroll_allocations al ON al.line_id=l.id WHERE l.run_id=? AND al.category='admin' ORDER BY l.id LIMIT 1").get(run.id);
+const demoId=role=>DB.db.prepare("SELECT id FROM pengguna WHERE email=?").get(role+"@andira.test").id;
+const target=DB.db.prepare("SELECT l.id,l.employee_id,l.withholding,al.sequence,al.amount FROM rincian_penggajian l JOIN alokasi_biaya_tk al ON al.line_id=l.id WHERE l.run_id=? AND al.category='admin' ORDER BY l.id LIMIT 1").get(run.id);
 async function rejectOwn(role,request){
- const previous=DB.db.prepare("SELECT user_id FROM employees WHERE id=?").get(target.employee_id).user_id;
- const link=DB.db.prepare("UPDATE employees SET user_id=? WHERE id=?");
+ const previous=DB.db.prepare("SELECT user_id FROM karyawan WHERE id=?").get(target.employee_id).user_id;
+ const link=DB.db.prepare("UPDATE karyawan SET user_id=? WHERE id=?");
  const prior=snapshot();
  link.run(demoId(role),target.employee_id);
  try{
@@ -604,38 +604,38 @@ async function rejectOwn(role,request){
 await rejectOwn("hrd",()=>post("hrd",route+"calculate",{employeeId:target.employee_id},run.version));
 await rejectOwn("finance",()=>post("finance",route+"verify",{note},run.version));
 await post("finance",route+"verify",{note},run.version);
-assert.equal((await one("SELECT verified_by FROM payroll_runs WHERE id=?",[run.id])).verified_by,demoId("finance"));
+assert.equal((await one("SELECT verified_by FROM penggajian WHERE id=?",[run.id])).verified_by,demoId("finance"));
 await rejectOwn("manajer",()=>post("manajer",route+"approve",{note},run.version+1));
 // In the isolated test only, let the verifier also hold the approval permission.
 async function withDualRole(request){
- DB.db.prepare("INSERT INTO role_permissions(role_code,permission) VALUES('finance','payroll.approve')").run();
+ DB.db.prepare("INSERT INTO hak_akses(role_code,permission) VALUES('finance','payroll.approve')").run();
  try{await assert.rejects(request,/403.*(Verifikator|independen)/)}
- finally{DB.db.exec("DELETE FROM role_permissions WHERE role_code='finance' AND permission='payroll.approve'")}
+ finally{DB.db.exec("DELETE FROM hak_akses WHERE role_code='finance' AND permission='payroll.approve'")}
 }
 await withDualRole(()=>post("finance",route+"approve",{note},run.version+1));
-DB.db.prepare("UPDATE payroll_runs SET verified_by=NULL WHERE id=?").run(run.id);
+DB.db.prepare("UPDATE penggajian SET verified_by=NULL WHERE id=?").run(run.id);
 await assert.rejects(post("manajer",route+"approve",{note},run.version+1),/409.*Verifikasi lama/);
-DB.db.prepare("UPDATE payroll_runs SET verified_by=? WHERE id=?").run(demoId("finance"),run.id);
+DB.db.prepare("UPDATE penggajian SET verified_by=? WHERE id=?").run(demoId("finance"),run.id);
 await post("manajer", route + "approve", { note }, run.version + 1);
 await rejectOwn("finance",()=>post("finance",route+"post",{},run.version+2,"GAJI"));
 for (let i = 0; i < 2; i++)
 	await post("finance", route + "post", {}, run.version + 2, "GAJI");
 assert.equal(
 	DB.db
-		.prepare("select count(*) n from posting_events where payroll_id=?")
+		.prepare("select count(*) n from pencatatan_transaksi where payroll_id=?")
 		.get(run.id).n,
 	1,
 );
 assert.equal(
 	DB.db
 		.prepare(
-			"select sum(original_amount) n from open_items where kind='SALARY'",
+			"select sum(original_amount) n from utang_piutang where kind='SALARY'",
 		)
 		.get().n,
 	16150000,
 );
 assert.equal(
-	DB.db.prepare("select sum(debit-credit) n from journal_lines").get().n,
+	DB.db.prepare("select sum(debit-credit) n from jurnal_baris").get().n,
 	0,
 );
 const correction={lineId:target.id,sequence:target.sequence,reference:ref("KOR"),date:"2026-12-31",amount:String(target.amount+10000),withholding:String(target.withholding),note};
@@ -648,15 +648,15 @@ await rejectOwn("manajer",()=>correct("manajer","approve"));
 await withDualRole(()=>correct("finance","approve"));
 await correct("manajer","approve");
 await rejectOwn("finance",()=>correct("finance","post"));
-const banks=DB.db.prepare("SELECT * FROM bank_accounts ORDER BY id").all();
+const banks=DB.db.prepare("SELECT * FROM kas_bank ORDER BY id").all();
 await correct("finance","post");
 const after=snapshot();
 await correct("finance","post");
 assert.deepEqual(snapshot(),after);
-assert.deepEqual(DB.db.prepare("SELECT * FROM bank_accounts ORDER BY id").all(),banks);
-assert.equal((await one("SELECT COUNT(*) n FROM posting_events WHERE correction_id=?",[corr])).n,1);
-assert.equal((await one("SELECT SUM(outstanding_amount) n FROM open_items WHERE kind='SALARY'")).n,16160000);
-assert.equal((await one("SELECT sum(debit-credit) n FROM journal_lines")).n,0);
+assert.deepEqual(DB.db.prepare("SELECT * FROM kas_bank ORDER BY id").all(),banks);
+assert.equal((await one("SELECT COUNT(*) n FROM pencatatan_transaksi WHERE correction_id=?",[corr])).n,1);
+assert.equal((await one("SELECT SUM(outstanding_amount) n FROM utang_piutang WHERE kind='SALARY'")).n,16160000);
+assert.equal((await one("SELECT sum(debit-credit) n FROM jurnal_baris")).n,0);
 assert.equal(DB.db.prepare("pragma foreign_key_check").all().length,0);
 console.log("SoD payroll dan koreksi, penolakan gaji sendiri, posting tunggal, saldo dan jurnal OK.");
 
@@ -664,7 +664,7 @@ console.log("SoD payroll dan koreksi, penolakan gaji sendiri, posting tunggal, s
 const employeeId = Number(
 	DB.db
 		.prepare(
-			"INSERT INTO employees(unit_code,number,name) VALUES('PKS','TEST-DATES','Uji Tanggal')",
+			"INSERT INTO karyawan(unit_code,number,name) VALUES('PKS','TEST-DATES','Uji Tanggal')",
 		)
 		.run().lastInsertRowid,
 );
@@ -677,7 +677,7 @@ const draft = {
 	contractType: "PKWT",
 	centerId: (
 		await one(
-			"SELECT id FROM master_records WHERE code='OPS' AND kind='cost_center' AND unit_code='PKS'",
+			"SELECT id FROM data_induk WHERE code='OPS' AND kind='cost_center' AND unit_code='PKS'",
 		)
 	).id,
 	salary: "4800000",
@@ -698,7 +698,7 @@ await assert.rejects(post("hrd", pathEdit, edit), /403/);
 await post("hrga", pathEdit, edit);
 await assert.rejects(post("hrga", pathEdit, edit), /409/);
 assert.equal(
-	(await one("SELECT title FROM hr_records WHERE id=?", [trial.id])).title,
+	(await one("SELECT title FROM dokumen_sdm WHERE id=?", [trial.id])).title,
 	edit.title,
 );
 const withdrawn = await post("hrga", pathEdit.replace("amend", "withdraw"), {
@@ -709,7 +709,7 @@ assert.equal(withdrawn.state, "Dibatalkan");
 await assert.rejects(post("hrga", pathEdit, { ...edit, version: 3 }), /409/);
 const pending = await post("hrga", "support/contract", draft);
 DB.db.exec(
-	"INSERT INTO attendance_cutoffs(unit_code,month_key,closed_at,closed_by) VALUES('PKS','2027-01',CURRENT_TIMESTAMP,5)",
+	"INSERT INTO batas_presensi(unit_code,month_key,closed_at,closed_by) VALUES('PKS','2027-01',CURRENT_TIMESTAMP,5)",
 );
 const pathDates = "support/records/" + pending.id + "/";
 const actionDates = {
@@ -754,20 +754,20 @@ await assert.rejects(
 	/409/,
 );
 const placed = await pool.query(
-	"SELECT starts,ends FROM employee_placements WHERE employee_id=?",
+	"SELECT starts,ends FROM penempatan_karyawan WHERE employee_id=?",
 	[employeeId],
 );
 assert.equal(placed.length, 1);
 assert.equal(placed[0].starts, revise.effectiveDate);
 assert.equal(placed[0].ends, revise.end);
 assert.equal(
-	(await one("SELECT reference FROM hr_records WHERE id=?", [pending.id]))
+	(await one("SELECT reference FROM dokumen_sdm WHERE id=?", [pending.id]))
 		.reference,
 	draft.reference,
 );
 assert.equal(
 	(
-		await one("SELECT COUNT(*) n FROM hr_history WHERE record_id=?", [
+		await one("SELECT COUNT(*) n FROM riwayat_sdm WHERE record_id=?", [
 			pending.id,
 		])
 	).n,
@@ -800,7 +800,7 @@ await rejectOwn("manajer",async()=>{
  return signVoucher();
 });
 const approved=await signVoucher();
-const lineKey=DB.db.prepare("SELECT id FROM payment_lines WHERE voucher_id=?").get(voucher.id).id;
+const lineKey=DB.db.prepare("SELECT id FROM rincian_voucher_pembayaran WHERE voucher_id=?").get(voucher.id).id;
 const execute=()=>post("finance","finance/payment-voucher-lines/"+lineKey+"/execute",{},approved.version,"VOU-MANDIRI");
 await rejectOwn("finance",execute);
 const attempt=await execute();
@@ -810,7 +810,7 @@ assert.deepEqual(snapshot(),reserved);
 const failedAttempt=()=>post("treasury","finance/payment-attempts/"+attempt.attemptId+"/reconcile",{outcome:"failed",evidence:"Bukti transfer gagal"});
 await rejectOwn("treasury",failedAttempt);
 await failedAttempt();
-assert.deepEqual(DB.db.prepare("SELECT * FROM bank_accounts ORDER BY id").all(),banks);
+assert.deepEqual(DB.db.prepare("SELECT * FROM kas_bank ORDER BY id").all(),banks);
 assert.equal(DB.db.prepare("pragma foreign_key_check").all().length,0);
 console.log("Pemisahan rekening, voucher, transfer, rekonsiliasi gaji dan pengulangan transaksi OK.");
 console.log("Replays",retries)

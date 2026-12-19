@@ -10,18 +10,18 @@ const defaults:[string,string,number][]=[
 const key=(s:string)=>s.normalize("NFKC").trim().replace(/\s+/g," ").toLowerCase();
 export async function positions(db:DB,unit:string){
  const list=new Map(defaults.map(([title,grade,amount])=>[key(title),{title,grade,salary:amount.toFixed(2),id:0}]));
- const rows=await db.query("SELECT id,title,grade,salary FROM job_rates WHERE unit_code=? ORDER BY id",[unit]);
+ const rows=await db.query("SELECT id,title,grade,salary FROM tarif_jabatan WHERE unit_code=? ORDER BY id",[unit]);
  for(const row of rows)list.set(key(row.title),row);
  return [...list.values()];
 }
 export async function setPosition(db:DB,a:Actor,b:Input){
  const title=str(b.title,100).trim().replace(/\s+/g," "), grade=str(b.grade,30),salary=decimal(cents(b.salary));
  if(!title||!/^G[1-7]$/.test(grade)||cents(salary)>99999999999999n)fail(422,"Periksa jabatan, golongan dan gaji bulanan.");
- await db.query("SELECT code FROM units WHERE code=? FOR UPDATE",[a.unit]);
+ await db.query("SELECT code FROM unit_kerja WHERE code=? FOR UPDATE",[a.unit]);
  const old=(await positions(db,a.unit)).find(j=>key(j.title)===key(title));
  if(old&&old.grade===grade&&cents(old.salary)===cents(salary))return old;
  if((old?.id??-1)!==b.previousId)fail(409,"Jabatan sudah ada atau berubah. Muat ulang daftar dan pilih jabatan yang akan diperbarui.");
- const {insertId}=await db.query("INSERT INTO job_rates(unit_code,title,grade,salary,created_by) VALUES(?,?,?,?,?)",[a.unit,old?.title??title,grade,salary,a.id]);
+ const {insertId}=await db.query("INSERT INTO tarif_jabatan(unit_code,title,grade,salary,created_by) VALUES(?,?,?,?,?)",[a.unit,old?.title??title,grade,salary,a.id]);
  await audit(db,a,"master.position",JSON.stringify({id:Number(insertId),previous:old?.id}));
  return {id:Number(insertId)};
 }

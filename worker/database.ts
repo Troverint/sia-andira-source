@@ -43,10 +43,10 @@ function statement(db, sql, args = []) {
 }
 export async function initialise(db) {
 	const exists = () =>
-		db.prepare("SELECT revision FROM demo_state WHERE id=1").first();
+		db.prepare("SELECT revision FROM status_demo WHERE id=1").first();
 	if (await exists()) return;
 	const steps = [
-		db.prepare("INSERT INTO demo_state (id,revision) VALUES(1,0)"),
+		db.prepare("INSERT INTO status_demo (id,revision) VALUES(1,0)"),
 	];
 	for (const [t, rows] of Object.entries(fixture)) {
 		const values = metadata[t].fields
@@ -66,11 +66,11 @@ export async function initialise(db) {
 			),
 		);
 	}
-	steps.push(db.prepare(`INSERT INTO item_rates(unit_code,item_id,purpose,price)
+	steps.push(db.prepare(`INSERT INTO harga_item(unit_code,item_id,purpose,price)
  SELECT m.unit_code,m.id,CASE WHEN m.code IN ('CPO','PK') THEN 'sell' ELSE 'buy' END,
  CASE m.code WHEN 'CPO' THEN 16000 WHEN 'PK' THEN 7500 WHEN 'TBS' THEN 3000 WHEN 'OLI' THEN 45000 WHEN 'APD-HELM' THEN 40000 END
- FROM master_records m WHERE m.kind='item' AND m.active=1 AND m.code IN ('CPO','PK','TBS','OLI','APD-HELM')
- AND NOT EXISTS (SELECT 1 FROM item_rates r WHERE r.item_id=m.id AND r.purpose=CASE WHEN m.code IN ('CPO','PK') THEN 'sell' ELSE 'buy' END)`));
+ FROM data_induk m WHERE m.kind='item' AND m.active=1 AND m.code IN ('CPO','PK','TBS','OLI','APD-HELM')
+ AND NOT EXISTS (SELECT 1 FROM harga_item r WHERE r.item_id=m.id AND r.purpose=CASE WHEN m.code IN ('CPO','PK') THEN 'sell' ELSE 'buy' END)`));
 	try {
 		await db.batch(steps);
 	} catch (e) {
@@ -139,8 +139,8 @@ function sqlite(sql) {
 					expr.replace(/VALUES\((\w+)\)/g, "excluded.$1"),
 			)
 			.replace(
-				/UPDATE production_batches b JOIN \((.+?)\) affected ON affected.batch_id=b.id SET b.state='returned',b.version=b.version\+1 WHERE b.state IN \('submitted','approved','final'\)/i,
-				"UPDATE production_batches SET state='returned',version=version+1 WHERE state IN ('submitted','approved','final') AND id IN ($1)",
+				/UPDATE batch_produksi b JOIN \((.+?)\) affected ON affected.batch_id=b.id SET b.state='returned',b.version=b.version\+1 WHERE b.state IN \('submitted','approved','final'\)/i,
+				"UPDATE batch_produksi SET state='returned',version=version+1 WHERE state IN ('submitted','approved','final') AND id IN ($1)",
 			)
 	);
 }
@@ -148,18 +148,18 @@ function normalize(row, sql) {
 	for (const [k, v] of Object.entries(row)) {
 		if (typeof v !== "number") continue;
 		let scale = decimalScale[k];
-		if (k === "revision" && sql.includes("disposition_cost_changes")) scale = 2;
+		if (k === "revision" && sql.includes("perubahan_biaya_disposisi")) scale = 2;
 		if (k === "total" && !sql.includes("COUNT(")) scale = 2;
-		if (k === "reserved" && sql.includes("bank_accounts")) scale = 2;
+		if (k === "reserved" && sql.includes("kas_bank")) scale = 2;
 		if (
 			k === "gross" &&
-			sql.includes("payroll_") &&
-			!sql.includes("production_weighing")
+			/penggajian|alokasi_biaya_tk|batch_biaya_tenaga_kerja/.test(sql) &&
+			!sql.includes("penimbangan_tbs")
 		)
 			scale = 2;
-		if (k === "held" && sql.includes("sales_refunds")) scale = 2;
-		if (k === "billed" && sql.includes("purchase_receipts")) scale = 3;
-		if (k === "remaining" && sql.includes("sales_funds")) scale = 2;
+		if (k === "held" && sql.includes("pengembalian_dana")) scale = 2;
+		if (k === "billed" && sql.includes("bukti_penerimaan_barang")) scale = 3;
+		if (k === "remaining" && sql.includes("dana_pelanggan")) scale = 2;
 		if (scale != null) row[k] = v.toFixed(scale);
 		else if (!Number.isInteger(v)) row[k] = Number(v.toFixed(6)).toString();
 	}
@@ -197,7 +197,7 @@ class Connection {
 			await this.db.batch([
 				statement(
 					this.db,
-					"UPDATE demo_state SET revision=CASE WHEN revision=? THEN revision+1 ELSE -1 END WHERE id=1",
+					"UPDATE status_demo SET revision=CASE WHEN revision=? THEN revision+1 ELSE -1 END WHERE id=1",
 					[this.rev],
 				),
 				...this.queue.map((s) => statement(this.db, s.sql, s.args)),
@@ -243,7 +243,7 @@ class Connection {
 			if (!/^(SELECT|WITH)\b/i.test(sql)) throw Error("Unexpected statement");
 			if (this.rev === undefined) {
 				const [r, result] = await this.db.batch([
-					this.db.prepare("SELECT revision FROM demo_state WHERE id=1"),
+					this.db.prepare("SELECT revision FROM status_demo WHERE id=1"),
 					statement(this.db, sql, args),
 				]);
 				this.rev = r.results[0]?.revision;
@@ -278,7 +278,7 @@ class Connection {
 		let affectedRows = 1;
 		if (
 			(target[1] === "UPDATE" && / WHERE [\s\S]+ AND /i.test(sql)) ||
-			(table === "open_items" && target[1] === "INSERT INTO")
+			(table === "utang_piutang" && target[1] === "INSERT INTO")
 		) {
 			affectedRows = (await this.preview(item)).meta.changes;
 		}
@@ -307,14 +307,14 @@ class Connection {
 			statement(
 				this.db,
 				s.sql.replace(/\b\w+\b/g, (word) =>
-					touched.has(word) ? "stage_" + word : word,
+					touched.has(word) ? "sementara_" + word : word,
 				),
 				s.args,
 			);
 		const batch = [
 			...[...touched].map((t) =>
 				this.db.prepare(
-					"INSERT INTO stage_" +
+					"INSERT INTO sementara_" +
 						t +
 						" (" +
 						columns(t) +
@@ -329,7 +329,7 @@ class Connection {
 		];
 		const at = batch.length - 1;
 		for (const t of touched)
-			batch.push(this.db.prepare("DELETE FROM stage_" + t));
+			batch.push(this.db.prepare("DELETE FROM sementara_" + t));
 		return (await this.db.batch(batch))[at];
 	}
 }

@@ -32,7 +32,7 @@ async function api(path, body, expect = 200, headers = {}) {
 const cycles=await api("demo/cycles");
 assert.deepEqual(cycles.data.map(c=>c.code).sort(),["hr","production","purchase","sales"]);
 await api("demo/cycles");
-assert.equal(DB.db.prepare("SELECT COUNT(*) n FROM users WHERE password_hash IS NULL").get().n,15);
+assert.equal(DB.db.prepare("SELECT COUNT(*) n FROM pengguna WHERE password_hash IS NULL").get().n,15);
 const roles = (await api("auth/demo-accounts")).roles;
 await api("auth/login",{},403);
 await api("auth/login",{demoRole:"admin",password:"unexpected"},403);
@@ -116,11 +116,11 @@ for (const demoRole of roles) {
 	await api("auth/me", undefined, 401);
 }
 assert.equal(
-	DB.db.prepare("select count(*) n from journal_entries").get().n,
+	DB.db.prepare("select count(*) n from jurnal").get().n,
 	27,
 );
 assert.equal(
-	DB.db.prepare("select sum(take_home) n from payroll_lines").get().n,
+	DB.db.prepare("select sum(take_home) n from rincian_penggajian").get().n,
 	16150000,
 );
 assert.equal(DB.db.prepare("pragma foreign_key_check").all().length, 0);
@@ -154,21 +154,21 @@ const post = () =>
 await Promise.all([post(), post()]);
 await post();
 assert.equal(
-	DB.db.prepare("select count(*) n from journal_entries").get().n,
+	DB.db.prepare("select count(*) n from jurnal").get().n,
 	28,
 );
 assert.equal(
 	DB.db
-		.prepare("select sum(qty) n from stock_movements where lot='CHECK-SITE'")
+		.prepare("select sum(qty) n from mutasi_persediaan where lot='CHECK-SITE'")
 		.get().n,
 	2.125,
 );
 assert.equal(
-	DB.db.prepare("select sum(debit-credit) n from journal_lines").get().n,
+	DB.db.prepare("select sum(debit-credit) n from jurnal_baris").get().n,
 	0,
 );
 assert.equal(
-	DB.db.prepare("select count(*) n from stage_document_series").get().n,
+	DB.db.prepare("select count(*) n from sementara_penomoran_dokumen").get().n,
 	0,
 );
 console.log({ count, errors });

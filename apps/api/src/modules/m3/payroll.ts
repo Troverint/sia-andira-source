@@ -40,7 +40,7 @@ import {
 
 async function payroll(db: DB, a: Actor, i: number, lock = false) {
 	const [run] = await db.query(
-		`SELECT r.*,DATE_FORMAT(r.posting_date,'%Y-%m-%d') day FROM payroll_runs r WHERE id=? AND unit_code=?${lock ? " FOR UPDATE" : ""}`,
+		`SELECT r.*,DATE_FORMAT(r.posting_date,'%Y-%m-%d') day FROM penggajian r WHERE id=? AND unit_code=?${lock ? " FOR UPDATE" : ""}`,
 		[i, a.unit],
 	);
 	if (!run) fail(404, "Payroll tidak ditemukan.");
@@ -59,7 +59,7 @@ export async function calculatePayroll(
 		fail(409, "Payroll belum dapat dihitung ulang.");
 	const employee = id(b.employeeId);
 	const placements = await db.query(
-		`SELECT p.id,p.monthly_salary,e.user_id FROM employee_placements p JOIN employees e ON e.id=p.employee_id
+		`SELECT p.id,p.monthly_salary,e.user_id FROM penempatan_karyawan p JOIN karyawan e ON e.id=p.employee_id
   WHERE p.employee_id=? AND e.unit_code=? AND p.starts<=LAST_DAY(CONCAT(?,'-01'))
    AND (p.ends IS NULL OR p.ends>=CONCAT(?,'-01')) ORDER BY p.starts DESC LIMIT 2`,
 		[employee, a.unit, r.month_key, r.month_key],
@@ -73,11 +73,11 @@ export async function calculatePayroll(
 			"Perubahan penempatan dalam satu bulan memerlukan penghitungan per segmen sebelum payroll ini dapat diposting.",
 		);
 	const [time] = await db.query(
-		"SELECT COUNT(*) days,COALESCE(SUM(overtime),0) overtime,COALESCE(SUM(status='unpaid_leave'),0) unpaid FROM attendance_records WHERE employee_id=? AND cutoff_id=?",
+		"SELECT COUNT(*) days,COALESCE(SUM(overtime),0) overtime,COALESCE(SUM(status='unpaid_leave'),0) unpaid FROM presensi WHERE employee_id=? AND cutoff_id=?",
 		[employee, r.cutoff_id],
 	);
 	if (!Number(time.days)) fail(422, "Presensi karyawan belum tersedia.");
-	const [rule] = await db.query("SELECT * FROM payroll_rules WHERE id=?", [
+	const [rule] = await db.query("SELECT * FROM aturan_penggajian WHERE id=?", [
 		r.rule_id,
 	]);
 	const base =
@@ -112,7 +112,7 @@ export async function calculatePayroll(
 		if (category === "batch") {
 			hours = qty(entry.hours);
 			const [batch] = await db.query(
-				"SELECT id FROM payroll_batches WHERE id=? AND unit_code=? AND month_key=? AND center_id=?",
+				"SELECT id FROM batch_biaya_tenaga_kerja WHERE id=? AND unit_code=? AND month_key=? AND center_id=?",
 				[id(entry.batchId), a.unit, r.month_key, center.id],
 			);
 			if (!batch)
@@ -145,12 +145,12 @@ export async function calculatePayroll(
 		allocation: prepared,
 	});
 	const [old] = await db.query(
-		"SELECT id,snapshot FROM payroll_lines WHERE run_id=? AND employee_id=?",
+		"SELECT id,snapshot FROM rincian_penggajian WHERE run_id=? AND employee_id=?",
 		[run, employee],
 	);
 	if (old) {
 		await db.query(
-			"UPDATE payroll_lines SET placement_id=?,base_pay=?,OT_pay=?,allowance=?,unpaid=?,gross=?,withholding=?,take_home=?,snapshot=? WHERE id=?",
+			"UPDATE rincian_penggajian SET placement_id=?,base_pay=?,OT_pay=?,allowance=?,unpaid=?,gross=?,withholding=?,take_home=?,snapshot=? WHERE id=?",
 			[
 				p.id,
 				...[base, ot, allowance, unpaid, gross, withheld, takeHome].map((n) =>
@@ -160,10 +160,10 @@ export async function calculatePayroll(
 				old.id,
 			],
 		);
-		await db.query("DELETE FROM payroll_allocations WHERE line_id=?", [old.id]);
+		await db.query("DELETE FROM alokasi_biaya_tk WHERE line_id=?", [old.id]);
 	} else
 		await db.query(
-			"INSERT INTO payroll_lines(run_id,employee_id,placement_id,base_pay,OT_pay,allowance,unpaid,gross,withholding,take_home,snapshot) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+			"INSERT INTO rincian_penggajian(run_id,employee_id,placement_id,base_pay,OT_pay,allowance,unpaid,gross,withholding,take_home,snapshot) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
 			[
 				run,
 				employee,
@@ -175,17 +175,17 @@ export async function calculatePayroll(
 			],
 		);
 	const [line] = await db.query(
-		"SELECT id FROM payroll_lines WHERE run_id=? AND employee_id=?",
+		"SELECT id FROM rincian_penggajian WHERE run_id=? AND employee_id=?",
 		[run, employee],
 	);
 	for (const [i, val] of prepared.entries())
-		await db.query("INSERT INTO payroll_allocations VALUES(?,?,?,?,?,?,?)", [
+		await db.query("INSERT INTO alokasi_biaya_tk VALUES(?,?,?,?,?,?,?)", [
 			line.id,
 			i + 1,
 			...val,
 		]);
 	await db.query(
-		"INSERT INTO payroll_line_revisions(line_id,run_version,actor_id,data) VALUES(?,?,?,?)",
+		"INSERT INTO revisi_rincian_penggajian(line_id,run_version,actor_id,data) VALUES(?,?,?,?)",
 		[
 			line.id,
 			expected + 1,
@@ -203,7 +203,7 @@ export async function calculatePayroll(
 		],
 	);
 	await db.query(
-		"UPDATE payroll_runs SET state='draft',verified_by=NULL,version=version+1 WHERE id=?",
+		"UPDATE penggajian SET state='draft',verified_by=NULL,version=version+1 WHERE id=?",
 		[run],
 	);
 	await audit(
@@ -221,10 +221,10 @@ async function post(
 	expected: number,
 	token: string,
 ) {
-	await db.query("SELECT code FROM units WHERE code=? FOR UPDATE", [a.unit]);
+	await db.query("SELECT code FROM unit_kerja WHERE code=? FOR UPDATE", [a.unit]);
 	const first = await payroll(db, a, run);
 	const [period] = await db.query(
-		"SELECT closed FROM accounting_periods WHERE month_key=? LOCK IN SHARE MODE",
+		"SELECT closed FROM periode_akuntansi WHERE month_key=? LOCK IN SHARE MODE",
 		[first.month_key],
 	);
 	const r = await payroll(db, a, run, true);
@@ -233,19 +233,19 @@ async function post(
 		fail(409,"Bukti verifikasi tidak lengkap. Manajemen perlu mengembalikan payroll untuk diverifikasi ulang oleh Finance.");
 	const hash = digest(`payroll:${run}:${expected}`);
 	const [seen] = await db.query(
-		"SELECT payload_hash FROM m3_commands WHERE actor_id=? AND command_key=?",
+		"SELECT payload_hash FROM tindakan_penggajian_dan_pembayaran WHERE actor_id=? AND command_key=?",
 		[a.id, token],
 	);
 	if (seen && seen.payload_hash !== hash)
 		fail(409, "Kunci permintaan sudah dipakai.");
 	const [posted] = await db.query(
-		"SELECT e.id eventId,j.id journalId FROM posting_events e JOIN journal_entries j ON j.event_id=e.id WHERE e.payroll_id=?",
+		"SELECT e.id eventId,j.id journalId FROM pencatatan_transaksi e JOIN jurnal j ON j.event_id=e.id WHERE e.payroll_id=?",
 		[run],
 	);
 	if (posted) {
 		if (expected !== r.version - 1) fail(412, "Versi persetujuan berbeda.");
 		if (!seen)
-			await db.query("INSERT INTO m3_commands VALUES(?,?,?,?)", [
+			await db.query("INSERT INTO tindakan_penggajian_dan_pembayaran VALUES(?,?,?,?)", [
 				a.id,
 				token,
 				hash,
@@ -257,18 +257,18 @@ async function post(
 	if (r.version !== expected) fail(412, "Versi payroll berubah.");
 	if (r.state !== "approved") fail(409, "Payroll belum disetujui.");
 	const results = await db.query(
-		"SELECT id,gross,withholding,take_home FROM payroll_lines WHERE run_id=? ORDER BY id",
+		"SELECT id,gross,withholding,take_home FROM rincian_penggajian WHERE run_id=? ORDER BY id",
 		[run],
 	);
 	if (!results.length) fail(409, "Payroll belum berisi karyawan.");
-	const e = await db.query("INSERT INTO posting_events(payroll_id) VALUES(?)", [
+	const e = await db.query("INSERT INTO pencatatan_transaksi(payroll_id) VALUES(?)", [
 			run,
 		]),
 		eventId = Number(e.insertId);
 	const legs = new Map<string, bigint>();
 	for (const l of results) {
 		const allocations = await db.query(
-			"SELECT category,amount FROM payroll_allocations WHERE line_id=?",
+			"SELECT category,amount FROM alokasi_biaya_tk WHERE line_id=?",
 			[l.id],
 		);
 		const sum = allocations.reduce(
@@ -304,17 +304,17 @@ async function post(
 	}
 	const journalId = await writeJournal(db, a.unit, eventId, r.day, legs);
 	await db.query(
-		"UPDATE payroll_runs SET state='posted',version=version+1 WHERE id=?",
+		"UPDATE penggajian SET state='posted',version=version+1 WHERE id=?",
 		[run],
 	);
-	await db.query("INSERT INTO m3_commands VALUES(?,?,?,?)", [
+	await db.query("INSERT INTO tindakan_penggajian_dan_pembayaran VALUES(?,?,?,?)", [
 		a.id,
 		token,
 		hash,
 		eventId,
 	]);
 	await db.query(
-		"UPDATE production_batches b JOIN (SELECT DISTINCT a.batch_id FROM payroll_allocations a JOIN payroll_lines l ON l.id=a.line_id WHERE l.run_id=? AND a.batch_id IS NOT NULL) affected ON affected.batch_id=b.id SET b.state='returned',b.version=b.version+1 WHERE b.state IN ('submitted','approved','final')",
+		"UPDATE batch_produksi b JOIN (SELECT DISTINCT a.batch_id FROM alokasi_biaya_tk a JOIN rincian_penggajian l ON l.id=a.line_id WHERE l.run_id=? AND a.batch_id IS NOT NULL) affected ON affected.batch_id=b.id SET b.state='returned',b.version=b.version+1 WHERE b.state IN ('submitted','approved','final')",
 		[run],
 	);
 	await audit(db, a, "payroll.post", `${run} v${expected + 1}`);
@@ -339,24 +339,24 @@ export function payrollRoutes(app: App, pool: Pool) {
 					rules: [],
 					employees: [],
 					batches: await db.query(
-						"SELECT id,reference,month_key,center_id FROM payroll_batches WHERE unit_code=? ORDER BY id DESC",
+						"SELECT id,reference,month_key,center_id FROM batch_biaya_tenaga_kerja WHERE unit_code=? ORDER BY id DESC",
 						[a.unit],
 					),
 				};
 			const runs = await db.query(
-				"SELECT r.id,r.month_key,r.kind,r.state,r.version,r.created_by,r.verified_by,DATE_FORMAT(r.posting_date,'%Y-%m-%d') posting_date,j.id journal_id FROM payroll_runs r LEFT JOIN posting_events e ON e.payroll_id=r.id LEFT JOIN journal_entries j ON j.event_id=e.id WHERE r.unit_code=? ORDER BY r.id DESC",
+				"SELECT r.id,r.month_key,r.kind,r.state,r.version,r.created_by,r.verified_by,DATE_FORMAT(r.posting_date,'%Y-%m-%d') posting_date,j.id journal_id FROM penggajian r LEFT JOIN pencatatan_transaksi e ON e.payroll_id=r.id LEFT JOIN jurnal j ON j.event_id=e.id WHERE r.unit_code=? ORDER BY r.id DESC",
 				[a.unit],
 			);
 			const rules = await db.query(
-				"SELECT id,version,DATE_FORMAT(effective_from,'%Y-%m-%d') effective_from,work_days,overtime_rate FROM payroll_rules WHERE unit_code=? ORDER BY effective_from DESC",
+				"SELECT id,version,DATE_FORMAT(effective_from,'%Y-%m-%d') effective_from,work_days,overtime_rate FROM aturan_penggajian WHERE unit_code=? ORDER BY effective_from DESC",
 				[a.unit],
 			);
 			const batches = await db.query(
-				"SELECT id,reference,month_key,center_id FROM payroll_batches WHERE unit_code=? ORDER BY id DESC",
+				"SELECT id,reference,month_key,center_id FROM batch_biaya_tenaga_kerja WHERE unit_code=? ORDER BY id DESC",
 				[a.unit],
 			);
 			const employees = await db.query(
-				"SELECT id,number,name,CASE WHEN user_id=? THEN 1 ELSE 0 END is_self FROM employees WHERE unit_code=? ORDER BY number",
+				"SELECT id,number,name,CASE WHEN user_id=? THEN 1 ELSE 0 END is_self FROM karyawan WHERE unit_code=? ORDER BY number",
 				[a.id,a.unit],
 			);
 			return { runs, rules, batches, employees };
@@ -367,31 +367,31 @@ export function payrollRoutes(app: App, pool: Pool) {
 			const r = await payroll(db, a, key(req));
 			const lines = await db.query(
 				`SELECT l.*,${correctedAmounts},e.name,CASE WHEN e.user_id=? THEN 1 ELSE 0 END is_self,o.outstanding_amount salary_balance,d.outstanding_amount deduction_balance
-   FROM payroll_lines l JOIN employees e ON e.id=l.employee_id LEFT JOIN posting_events p ON p.payroll_id=l.run_id
-   LEFT JOIN open_items o ON o.event_id=p.id AND o.source_line=l.id AND o.kind='SALARY' LEFT JOIN open_items d ON d.event_id=p.id AND d.source_line=l.id AND d.kind='DEDUCTION' ${correctionTotals} WHERE l.run_id=?`,
+   FROM rincian_penggajian l JOIN karyawan e ON e.id=l.employee_id LEFT JOIN pencatatan_transaksi p ON p.payroll_id=l.run_id
+   LEFT JOIN utang_piutang o ON o.event_id=p.id AND o.source_line=l.id AND o.kind='SALARY' LEFT JOIN utang_piutang d ON d.event_id=p.id AND d.source_line=l.id AND d.kind='DEDUCTION' ${correctionTotals} WHERE l.run_id=?`,
 				[a.id,r.id],
 			);
 			const allocations = await db.query(
-				"SELECT a.*, a.amount+COALESCE((SELECT SUM(c.cost_delta) FROM payroll_corrections c WHERE c.line_id=a.line_id AND c.sequence=a.sequence AND c.state='posted'),0) effective_amount,b.reference batch,m.name center FROM payroll_allocations a JOIN payroll_lines l ON l.id=a.line_id JOIN master_records m ON m.id=a.center_id LEFT JOIN payroll_batches b ON b.id=a.batch_id WHERE l.run_id=? ORDER BY a.line_id,a.sequence",
+				"SELECT a.*, a.amount+COALESCE((SELECT SUM(c.cost_delta) FROM koreksi_penggajian c WHERE c.line_id=a.line_id AND c.sequence=a.sequence AND c.state='posted'),0) effective_amount,b.reference batch,m.name center FROM alokasi_biaya_tk a JOIN rincian_penggajian l ON l.id=a.line_id JOIN data_induk m ON m.id=a.center_id LEFT JOIN batch_biaya_tenaga_kerja b ON b.id=a.batch_id WHERE l.run_id=? ORDER BY a.line_id,a.sequence",
 				[r.id],
 			);
 			const history = await db.query(
-				"SELECT action,details,actor_role role_code,created_at FROM audit_entries WHERE unit_code=? AND action LIKE 'payroll.%' AND (details=? OR details LIKE ?) ORDER BY id",
+				"SELECT action,details,actor_role role_code,created_at FROM log_audit WHERE unit_code=? AND action LIKE 'payroll.%' AND (details=? OR details LIKE ?) ORDER BY id",
 				[a.unit, String(r.id), `${r.id} %`],
 			);
 			const revisions = await db.query(
-				"SELECT s.line_id,s.run_version,s.data,s.created_at FROM payroll_line_revisions s JOIN payroll_lines l ON l.id=s.line_id WHERE l.run_id=? ORDER BY s.run_version",
+				"SELECT s.line_id,s.run_version,s.data,s.created_at FROM revisi_rincian_penggajian s JOIN rincian_penggajian l ON l.id=s.line_id WHERE l.run_id=? ORDER BY s.run_version",
 				[r.id],
 			);
 			const corrections = await db.query(
-				"SELECT c.*,DATE_FORMAT(c.posting_date,'%Y-%m-%d') day,j.id journal_id FROM payroll_corrections c LEFT JOIN posting_events e ON e.correction_id=c.id LEFT JOIN journal_entries j ON j.event_id=e.id WHERE c.run_id=? ORDER BY c.id DESC",
+				"SELECT c.*,DATE_FORMAT(c.posting_date,'%Y-%m-%d') day,j.id journal_id FROM koreksi_penggajian c LEFT JOIN pencatatan_transaksi e ON e.correction_id=c.id LEFT JOIN jurnal j ON j.event_id=e.id WHERE c.run_id=? ORDER BY c.id DESC",
 				[r.id],
 			);
 			const components=[];
 if(a.permissions.includes("payroll.write")&&["draft","returned"].includes(r.state)&&a.id===r.created_by){
- const [rule]=await db.query("SELECT work_days,overtime_rate FROM payroll_rules WHERE id=?",[r.rule_id]);
- const covered=await db.query(`SELECT e.id,p.monthly_salary,p.center_id,t.overtime,t.unpaid FROM employees e JOIN employee_placements p ON p.employee_id=e.id JOIN
- (SELECT employee_id,SUM(overtime) overtime,SUM(status='unpaid_leave') unpaid FROM attendance_records WHERE cutoff_id=? GROUP BY employee_id) t ON t.employee_id=e.id
+ const [rule]=await db.query("SELECT work_days,overtime_rate FROM aturan_penggajian WHERE id=?",[r.rule_id]);
+ const covered=await db.query(`SELECT e.id,p.monthly_salary,p.center_id,t.overtime,t.unpaid FROM karyawan e JOIN penempatan_karyawan p ON p.employee_id=e.id JOIN
+ (SELECT employee_id,SUM(overtime) overtime,SUM(status='unpaid_leave') unpaid FROM presensi WHERE cutoff_id=? GROUP BY employee_id) t ON t.employee_id=e.id
  WHERE e.unit_code=? AND p.starts<=LAST_DAY(CONCAT(?,'-01')) AND (p.ends IS NULL OR p.ends>=CONCAT(?,'-01')) ORDER BY p.starts DESC`,[r.cutoff_id,a.unit,r.month_key,r.month_key]);
  for(const p of covered){
  const base=cents(p.monthly_salary);
@@ -405,8 +405,8 @@ return { run: r, lines, allocations, history, revisions, corrections,components 
 		run(req, "payroll.read", (db, a) =>
 			db.query(
 				`SELECT r.id run_id,r.kind,r.month_key,e.name,l.base_pay,l.OT_pay,l.allowance,l.unpaid,l.gross,l.withholding,l.take_home,${correctedAmounts},o.outstanding_amount,p.id event_id
- FROM payroll_lines l JOIN payroll_runs r ON r.id=l.run_id JOIN employees e ON e.id=l.employee_id JOIN posting_events p ON p.payroll_id=r.id
- JOIN open_items o ON o.event_id=p.id AND o.kind='SALARY' AND o.source_line=l.id ${correctionTotals} WHERE r.unit_code=? AND l.employee_id=? ORDER BY r.month_key DESC`,
+ FROM rincian_penggajian l JOIN penggajian r ON r.id=l.run_id JOIN karyawan e ON e.id=l.employee_id JOIN pencatatan_transaksi p ON p.payroll_id=r.id
+ JOIN utang_piutang o ON o.event_id=p.id AND o.kind='SALARY' AND o.source_line=l.id ${correctionTotals} WHERE r.unit_code=? AND l.employee_id=? ORDER BY r.month_key DESC`,
 				[a.unit, key(req)],
 			),
 		),
@@ -418,7 +418,7 @@ return { run: r, lines, allocations, history, revisions, corrections,components 
 				days = id(b.workDays);
 			if (days > 31) fail(422, "Hari kerja maksimum 31.");
 			const r = await db.query(
-				"INSERT INTO payroll_rules(unit_code,version,effective_from,work_days,overtime_rate) VALUES(?,?,?,?,?)",
+				"INSERT INTO aturan_penggajian(unit_code,version,effective_from,work_days,overtime_rate) VALUES(?,?,?,?,?)",
 				[
 					a.unit,
 					rev,
@@ -438,7 +438,7 @@ return { run: r, lines, allocations, history, revisions, corrections,components 
 				month = str(b.month, 7);
 			date(`${month}-01`);
 			const r = await db.query(
-				"INSERT INTO payroll_batches(unit_code,reference,month_key,center_id,verified_by) VALUES(?,?,?,?,?)",
+				"INSERT INTO batch_biaya_tenaga_kerja(unit_code,reference,month_key,center_id,verified_by) VALUES(?,?,?,?,?)",
 				[a.unit, reference(b.reference), month, center.id, a.id],
 			);
 			return { id: Number(r.insertId) };
@@ -454,17 +454,17 @@ return { run: r, lines, allocations, history, revisions, corrections,components 
 				fail(422, "Jenis payroll tidak sah.");
 			await lockPeriod(db, day);
 			const [c] = await db.query(
-				"SELECT id FROM attendance_cutoffs WHERE unit_code=? AND month_key=? AND closed_at IS NOT NULL",
+				"SELECT id FROM batas_presensi WHERE unit_code=? AND month_key=? AND closed_at IS NOT NULL",
 				[a.unit, month],
 			);
 			if (!c) fail(409, "Validasi dan tutup presensi sebelum membuat payroll.");
 			const [rule] = await db.query(
-				"SELECT id FROM payroll_rules WHERE unit_code=? AND effective_from<=? ORDER BY effective_from DESC LIMIT 1",
+				"SELECT id FROM aturan_penggajian WHERE unit_code=? AND effective_from<=? ORDER BY effective_from DESC LIMIT 1",
 				[a.unit, day],
 			);
 			if (!rule) fail(409, "Aturan payroll belum berlaku.");
 			const r = await db.query(
-				"INSERT INTO payroll_runs(unit_code,cutoff_id,rule_id,month_key,kind,posting_date,created_by) VALUES(?,?,?,?,?,?,?)",
+				"INSERT INTO penggajian(unit_code,cutoff_id,rule_id,month_key,kind,posting_date,created_by) VALUES(?,?,?,?,?,?,?)",
 				[a.unit, c.id, rule.id, month, kind, day, a.id],
 			);
 			await audit(db, a, "payroll.create", String(r.insertId));
@@ -509,11 +509,11 @@ return { run: r, lines, allocations, history, revisions, corrections,components 
 						fail(409, "Status payroll tidak sesuai.");
 					if (action === "verify") {
 						const [missing] = await db.query(
-							"SELECT employee_id FROM attendance_records a WHERE cutoff_id=? AND NOT EXISTS(SELECT 1 FROM payroll_lines l WHERE l.run_id=? AND l.employee_id=a.employee_id) LIMIT 1",
+							"SELECT employee_id FROM presensi a WHERE cutoff_id=? AND NOT EXISTS(SELECT 1 FROM rincian_penggajian l WHERE l.run_id=? AND l.employee_id=a.employee_id) LIMIT 1",
 							[r.cutoff_id, r.id],
 						);
 						const [any] = await db.query(
-							"SELECT id FROM payroll_lines WHERE run_id=? LIMIT 1",
+							"SELECT id FROM rincian_penggajian WHERE run_id=? LIMIT 1",
 							[r.id],
 						);
 						if ((r.kind === "regular" && missing) || !any)
@@ -523,7 +523,7 @@ return { run: r, lines, allocations, history, revisions, corrections,components 
 							);
 					}
 					await db.query(
-						"UPDATE payroll_runs SET state=?,verified_by=?,version=version+1 WHERE id=?",
+						"UPDATE penggajian SET state=?,verified_by=?,version=version+1 WHERE id=?",
 						[next, action === "verify" ? a.id : action === "return" ? null : r.verified_by, r.id],
 					);
 					await audit(

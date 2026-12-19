@@ -28,7 +28,7 @@ import {
 
 async function checkCutoffs(db: DB, unit: string, start: string, end: string) {
 	const [locked] = await db.query(
-		"SELECT id FROM attendance_cutoffs WHERE unit_code=? AND closed_at IS NOT NULL AND month_key BETWEEN ? AND ? LIMIT 1",
+		"SELECT id FROM batas_presensi WHERE unit_code=? AND closed_at IS NOT NULL AND month_key BETWEEN ? AND ? LIMIT 1",
 		[unit, start.slice(0, 7), end.slice(0, 7)],
 	);
 	if (locked)
@@ -51,7 +51,7 @@ async function leaveDays(
 		fail(422, "Rentang cuti melebihi satu tahun.");
 	for (const worker of [emp, sub]) {
 		const [placement] = await db.query(
-			"SELECT id FROM employee_placements WHERE employee_id=? AND starts<=? AND (ends IS NULL OR ends>=?)",
+			"SELECT id FROM penempatan_karyawan WHERE employee_id=? AND starts<=? AND (ends IS NULL OR ends>=?)",
 			[worker, from, to],
 		);
 		if (!placement)
@@ -61,13 +61,13 @@ async function leaveDays(
 			);
 	}
 	const [conflict] = await db.query(
-		"SELECT id FROM attendance_records WHERE employee_id IN (?,?) AND day BETWEEN ? AND ? AND (employee_id=? OR status<>'present') LIMIT 1",
+		"SELECT id FROM presensi WHERE employee_id IN (?,?) AND day BETWEEN ? AND ? AND (employee_id=? OR status<>'present') LIMIT 1",
 		[emp, sub, from, to, emp],
 	);
 	if (conflict)
 		fail(409, "Tanggal bertabrakan dengan catatan presensi atau cuti.");
 	const [replacement] = await db.query(
-		"SELECT id FROM hr_records WHERE kind='leave' AND state='Disetujui' AND unit_code=? AND day<=? AND JSON_VALUE(details,'$.end')>=? AND JSON_VALUE(details,'$.substitute') IN (?,?) LIMIT 1",
+		"SELECT id FROM dokumen_sdm WHERE kind='leave' AND state='Disetujui' AND unit_code=? AND day<=? AND JSON_VALUE(details,'$.end')>=? AND JSON_VALUE(details,'$.substitute') IN (?,?) LIMIT 1",
 		[a.unit, to, from, emp, sub],
 	);
 	if (replacement) fail(409, "Karyawan sudah dijadwalkan sebagai pengganti.");
@@ -79,7 +79,7 @@ async function leaveDays(
 		}
 		for (const [y, n] of years) {
 			const result = await db.query(
-				"UPDATE leave_entitlements SET days_used=days_used+? WHERE employee_id=? AND benefit_year=? AND days_total-days_used>=?",
+				"UPDATE hak_cuti SET days_used=days_used+? WHERE employee_id=? AND benefit_year=? AND days_total-days_used>=?",
 				[n, emp, y, n],
 			);
 			if (!result.affectedRows)
@@ -89,11 +89,11 @@ async function leaveDays(
 	for (let time = start; time <= last; time += 86400000) {
 		const day = new Date(time).toISOString().slice(0, 10);
 		await db.query(
-			"INSERT INTO attendance_cutoffs(unit_code,month_key) VALUES(?,?) ON DUPLICATE KEY UPDATE id=id",
+			"INSERT INTO batas_presensi(unit_code,month_key) VALUES(?,?) ON DUPLICATE KEY UPDATE id=id",
 			[a.unit, day.slice(0, 7)],
 		);
 		await db.query(
-			"INSERT INTO attendance_records(cutoff_id,employee_id,day,status,overtime,recorded_by,note) SELECT id,?,?,?,0,?,? FROM attendance_cutoffs WHERE unit_code=? AND month_key=?",
+			"INSERT INTO presensi(cutoff_id,employee_id,day,status,overtime,recorded_by,note) SELECT id,?,?,?,0,?,? FROM batas_presensi WHERE unit_code=? AND month_key=?",
 			[
 				emp,
 				day,
@@ -113,7 +113,7 @@ export async function transition(
 	action: string,
 	b: Input,
 ) {
-	await db.query("SELECT code FROM units WHERE code=? FOR UPDATE", [a.unit]);
+	await db.query("SELECT code FROM unit_kerja WHERE code=? FOR UPDATE", [a.unit]);
 	const record = await getRecord(db, a, key),
 		flow = definition(record.kind);
 	const step = flow.steps.find((s) => s.action === action);
@@ -141,7 +141,7 @@ if(record.kind==="candidate" && action==="offer" && b.offeredSalary==null){
 const extra=fields(step.fields,b);
 if (record.kind === "ppe" && action === "issue" && data.event) {
 		const [prior] = await db.query(
-			"SELECT note,DATE_FORMAT(day,'%Y-%m-%d') day FROM hr_history WHERE record_id=? AND action='issue'",
+			"SELECT note,DATE_FORMAT(day,'%Y-%m-%d') day FROM riwayat_sdm WHERE record_id=? AND action='issue'",
 			[key],
 		);
 		if (prior?.day !== day || prior.note !== note)
@@ -154,7 +154,7 @@ if (record.kind === "ppe" && action === "issue" && data.event) {
 		};
 	}
 	const [last] = await db.query(
-		"SELECT action,DATE_FORMAT(day,'%Y-%m-%d') day,note,details FROM hr_history WHERE record_id=? ORDER BY version DESC LIMIT 1",
+		"SELECT action,DATE_FORMAT(day,'%Y-%m-%d') day,note,details FROM riwayat_sdm WHERE record_id=? ORDER BY version DESC LIMIT 1",
 		[key],
 	);
 	if (last?.action === action && (!step.from.includes(record.state)||(action==="consider"&&last.day===day&&last.note===note))) {
@@ -251,7 +251,7 @@ if (record.kind === "candidate" && ["offer","negotiate","acceptPay","counterPay"
 		);
 		if (action === "approve") {
 			const [prior] = await db.query(
-				"SELECT status,overtime FROM attendance_records WHERE employee_id=? AND day=? FOR UPDATE",
+				"SELECT status,overtime FROM presensi WHERE employee_id=? AND day=? FOR UPDATE",
 				[emp, record.business_day],
 			);
 			if (
@@ -264,7 +264,7 @@ if (record.kind === "candidate" && ["offer","negotiate","acceptPay","counterPay"
 				);
 			if (!prior)
 				await db.query(
-					"INSERT INTO attendance_records(cutoff_id,employee_id,day,status,overtime,recorded_by,note) VALUES(?,?,?,'present',?,?,?)",
+					"INSERT INTO presensi(cutoff_id,employee_id,day,status,overtime,recorded_by,note) VALUES(?,?,?,'present',?,?,?)",
 					[
 						cutoffId,
 						emp,
@@ -293,7 +293,7 @@ await employee(db,a,emp);
 			fail(422, "Tanggal belum berubah.");
 		extra.previousStart = record.business_day;
 		extra.previousEnd = data.end ?? null;
-		await db.query("UPDATE hr_records SET day=? WHERE id=?", [
+		await db.query("UPDATE dokumen_sdm SET day=? WHERE id=?", [
 			extra.effectiveDate,
 			key,
 		]);
@@ -302,7 +302,7 @@ await employee(db,a,emp);
 	if (action === "resubmit" || action === "amend") {
 		if (record.kind === "performance") {
 			const [duplicate] = await db.query(
-				"SELECT id FROM hr_records WHERE unit_code=? AND kind='performance' AND state<>'Dibatalkan' AND employee_id=? AND title=? AND id<>? LIMIT 1",
+				"SELECT id FROM dokumen_sdm WHERE unit_code=? AND kind='performance' AND state<>'Dibatalkan' AND employee_id=? AND title=? AND id<>? LIMIT 1",
 				[a.unit, emp, extra.title, key],
 			);
 			if (duplicate)
@@ -330,18 +330,18 @@ await master(db, a, extra.centerId, "cost_center");
 			data.previous = (await employee(db, a, emp)).name;
 		if (extra.title) record.title = String(extra.title);
 	}
-	if(record.kind==="vacancy" && extra.title){await db.query("SELECT code FROM units WHERE code=? FOR UPDATE",[a.unit]);await verifyPosition(db,a.unit,extra);}
+	if(record.kind==="vacancy" && extra.title){await db.query("SELECT code FROM unit_kerja WHERE code=? FOR UPDATE",[a.unit]);await verifyPosition(db,a.unit,extra);}
 if(record.kind==="candidate" && action==="deactivate"){
  if(!emp || b.version==null)fail(409,"HRD perlu membuka ulang pelamar yang diterima.");
- const [open]=await db.query("SELECT id FROM employee_placements WHERE employee_id=? AND (ends IS NULL OR ends>=?) LIMIT 1",[emp,day]);
- const [pending]=await db.query("SELECT id FROM hr_records WHERE employee_id=? AND ((kind='contract' AND state IN ('Diajukan','Dikembalikan')) OR (kind='bpjs' AND state='Aktif')) LIMIT 1",[emp]);
+ const [open]=await db.query("SELECT id FROM penempatan_karyawan WHERE employee_id=? AND (ends IS NULL OR ends>=?) LIMIT 1",[emp,day]);
+ const [pending]=await db.query("SELECT id FROM dokumen_sdm WHERE employee_id=? AND ((kind='contract' AND state IN ('Diajukan','Dikembalikan')) OR (kind='bpjs' AND state='Aktif')) LIMIT 1",[emp]);
  if(open||pending)fail(409,"Masih ada penempatan, pengajuan kontrak atau BPJS. HRGA perlu memeriksa Kontrak kerja dan Kepesertaan BPJS. HRD dapat menonaktifkan setelah masa kerja berakhir.");
  extra.inactiveFrom=day;
 }
 if (record.kind === "candidate" && action === "hire") {
  if(reference(extra.number).length>32)fail(422,"Nomor karyawan terlalu panjang.");
  const hired = await db.query(
-			"INSERT INTO employees(unit_code,number,name) VALUES(?,?,?)",
+			"INSERT INTO karyawan(unit_code,number,name) VALUES(?,?,?)",
 			[a.unit, reference(extra.number), record.title],
 		);
 		emp = Number(hired.insertId);
@@ -356,7 +356,7 @@ await checkTerms(db,a,emp,{...data,title:record.title});
 			data.end ?? "9999-12-31",
 		);
 		const [overlap] = await db.query(
-			"SELECT id FROM employee_placements WHERE employee_id=? AND starts<=? AND (ends IS NULL OR ends>=?)",
+			"SELECT id FROM penempatan_karyawan WHERE employee_id=? AND starts<=? AND (ends IS NULL OR ends>=?)",
 			[emp, data.end ?? "9999-12-31", record.business_day],
 		);
 		if (overlap)
@@ -365,7 +365,7 @@ await checkTerms(db,a,emp,{...data,title:record.title});
 				"Penempatan pada rentang ini sudah ada. HRD perlu memeriksa Karyawan dan penempatan. Jika tanggal kontrak salah, minta HRGA membuka Kontrak kerja dan memilih Revisi tanggal kontrak pada nomor yang sama.",
 			);
 		const placement = await db.query(
-			"INSERT INTO employee_placements(employee_id,starts,ends,job_title,center_id,monthly_salary) VALUES(?,?,?,?,?,?)",
+			"INSERT INTO penempatan_karyawan(employee_id,starts,ends,job_title,center_id,monthly_salary) VALUES(?,?,?,?,?,?)",
 			[
 				emp,
 				record.business_day,
@@ -387,11 +387,11 @@ await checkTerms(db,a,emp,{...data,title:record.title});
 			fail(422, "Tanggal melewati akhir kontrak.");
 		await checkCutoffs(db, a.unit, day, data.end ?? "9999-12-31");
 		const [future] = await db.query(
-			"SELECT id FROM attendance_records WHERE employee_id=? AND day>? AND day<=? LIMIT 1",
+			"SELECT id FROM presensi WHERE employee_id=? AND day>? AND day<=? LIMIT 1",
 			[emp, day, data.end ?? "9999-12-31"],
 		);
 		if (future) fail(409, "Ada presensi setelah tanggal akhir.");
-		await db.query("UPDATE employee_placements SET ends=? WHERE id=?", [
+		await db.query("UPDATE penempatan_karyawan SET ends=? WHERE id=?", [
 			day,
 			data.placementId,
 		]);
@@ -400,7 +400,7 @@ await checkTerms(db,a,emp,{...data,title:record.title});
 	if (record.kind === "identity" && action === "approve") {
 		const before = await employee(db, a, emp);
 		if (before.name !== data.previous) fail(409, "Identitas telah diperbarui.");
-		await db.query("UPDATE employees SET name=? WHERE id=?", [
+		await db.query("UPDATE karyawan SET name=? WHERE id=?", [
 			record.title,
 			emp,
 		]);
@@ -424,7 +424,7 @@ await checkTerms(db,a,emp,{...data,title:record.title});
 			if (String(extra.expiry) < day)
 				fail(422, "Masa berlaku sertifikat mendahului kelulusan.");
 			const [existing] = await db.query(
-				"SELECT id FROM hr_records WHERE unit_code=? AND kind='enrollment' AND JSON_VALUE(details,'$.certificate')=?",
+				"SELECT id FROM dokumen_sdm WHERE unit_code=? AND kind='enrollment' AND JSON_VALUE(details,'$.certificate')=?",
 				[a.unit, extra.certificate],
 			);
 			if (existing) fail(409, "Nomor sertifikat sudah digunakan.");
@@ -440,7 +440,7 @@ await checkTerms(db,a,emp,{...data,title:record.title});
 			fail(409, "Nilai persediaan APD perlu direkonsiliasi.");
 		const cost = portion(held.value, q, held.qty),
 			posted = await db.query(
-				"INSERT INTO posting_events(hr_issue_id) VALUES(?)",
+				"INSERT INTO pencatatan_transaksi(hr_issue_id) VALUES(?)",
 				[key],
 			);
 		data.event = Number(posted.insertId);
@@ -468,7 +468,7 @@ await checkTerms(db,a,emp,{...data,title:record.title});
 	}
 	if (action !== "reviseDates") Object.assign(data, extra);
 	await db.query(
-		"UPDATE hr_records SET title=?,state=?,employee_id=?,details=?,version=version+1 WHERE id=?",
+		"UPDATE dokumen_sdm SET title=?,state=?,employee_id=?,details=?,version=version+1 WHERE id=?",
 		[record.title, state, emp, JSON.stringify(data), key],
 	);
 	await history(
