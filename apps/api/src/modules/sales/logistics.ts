@@ -45,9 +45,12 @@ export async function contract(c:Ctx) {
  const active=await currentRate(c.db,c.a.unit,id(b.itemId),"sell");
  if(!active)fail(409,"Harga jual belum ditetapkan. Admin → Master data → Harga jual dan pembelian. Simpan harga produk per kg lalu Sales memuat ulang Pesanan.");
  if((b.price!=null&&cents(b.price)!==cents(active.price))||(b.rateId!=null&&Number(b.rateId)!==active.id))fail(409,"Harga jual tidak sesuai dengan harga Admin. Sales perlu memuat ulang Pesanan dan memeriksa kembali harga per kg.");
- const taxRate=String(b.taxRate ?? CONTRACT_TAX).trim();
- if(!/^\d{1,3}(?:\.\d{1,2})?$/.test(taxRate)||cents(taxRate,true)>10000n)
-  fail(422,"Sales → Pesanan pelanggan. Isi pajak kontrak 0–100% dengan maksimal dua desimal.");
+ const taxRate=String(CONTRACT_TAX);
+ if(b.taxRate!=null){
+  const requested=String(b.taxRate).trim();
+  if(!/^\d{1,3}(?:\.\d{1,2})?$/.test(requested)||cents(requested,true)!==cents(taxRate,true))
+   fail(422,'Sales → Pesanan pelanggan. Pajak kontrak otomatis '+taxRate+'%. Muat ulang formulir dan periksa total sebelum menyimpan.');
+ }
  if(b.depositPercent!=null) {
  const percent=whole(b.depositPercent,100);
  if(String(percent)!==String(b.depositPercent)||percent<=0||cents(b.deposit??"0",true)>0n)fail(422,"Gunakan satu aturan uang muka. Pilih persentase 1–100% atau nominal tetap.");

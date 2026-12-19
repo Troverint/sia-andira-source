@@ -1,5 +1,5 @@
 // Weight in grams, amounts in 1/100 rupiah. Match the posting layer's half-up rounding.
-// Training default. An existing agreement keeps the rate stored on that version.
+// Fixed simulation rate for new and revised contracts. An existing agreement keeps the rate stored on that version.
 export const CONTRACT_TAX = 11;
 export const SHIFTS = ["Shift 1","Shift 2","Shift 3"] as const;
 export const KG_PER_MINUTE = 500n;

@@ -483,7 +483,7 @@ async function seed() {
 			agreement: ref("AGR-" + item),
 			version: 1,
 			price,
-			taxRate:"15",
+			taxRate:"11",
 			grade: "A",
 			control: sale.control,
 			right: "unconditional",

@@ -50,18 +50,26 @@ const rate={purpose:"sell",price:"15000",previousId:pick("SELECT max(id) id FROM
 await assert.rejects(post("sales","masters/5/rates",rate),/403/);
 const {id:rateId}=await post("admin","masters/5/rates",rate);
 await assert.rejects(post("admin","masters/5/rates",{...rate,price:"16000"}),/409/);
-const contract={customerId:20,itemId:5,rateId,price:"15000",taxRate:"15",grade:"A",control:"delivery",right:"unconditional",termDays:10,depositPercent:"30"};
+const contract={customerId:20,itemId:5,rateId,price:"15000",grade:"A",control:"delivery",right:"unconditional",termDays:10,depositPercent:"30"};
 for(const invalid of [{price:"1"},{taxRate:"-1"},{taxRate:"100.01"},{taxRate:"11.001"},{date:"2026-11-12"},{deposit:"500"},{depositPercent:"-1"}]){
  await assert.rejects(doc("sales","sales/contracts","BAD",{...contract,...invalid}),/422|409/);
 }
 const sale=await doc("sales","sales/contracts","KON",contract);
 const taxSnapshot=()=>pick("SELECT tax_bps b FROM sales_contracts WHERE id="+Number(sale.id)).b;
-assert.equal(taxSnapshot(),1500);
-for(const [rate,bps] of [[undefined,1100],["0",0],["12.34",1234],["100",10000]] as const){
- const created=await doc("sales","sales/contracts","TAX-"+bps,{...contract,date:"2026-12-12",taxRate:rate});
- assert.equal(pick("SELECT tax_bps b FROM sales_contracts WHERE id="+Number(created.id)).b,bps);
- assert.equal(taxSnapshot(),1500);
+assert.equal(taxSnapshot(),1100);
+for(const [i,rate] of ["0","12.34","15","100",12,""].entries()){
+ await assert.rejects(doc("sales","sales/contracts","TAX-BAD-"+i,{...contract,taxRate:rate}),/422.*11%/);
 }
+const prior=await doc("sales","sales/contracts","OLD",{...contract,taxRate:"11.00"});
+// Model a historical contract in the isolated test database.
+DB.db.prepare("UPDATE sales_contracts SET tax_bps=1500 WHERE id=?").run(prior.id);
+const revision={...contract,agreement:"CROSS-OLD",previousContractId:prior.id,version:2};
+await assert.rejects(doc("sales","sales/contracts","OLD-RATE",{...revision,taxRate:"15"}),/422.*11%/);
+const revised=await doc("sales","sales/contracts","NEW",revision);
+const storedRate=id=>pick("SELECT tax_bps b FROM sales_contracts WHERE id="+Number(id)).b;
+assert.equal(storedRate(prior.id),1500);
+assert.equal(storedRate(revised.id),1100);
+assert.equal(taxSnapshot(),1100);
 DB.db.exec("INSERT INTO accounting_periods(month_key,closed) VALUES('2026-11',1)");
 await assert.rejects(doc("sales","sales/contracts","CLOSED",{...contract,date:"2026-11-30"}),/409/);
 assert.deepEqual((await post("sales","sales")).openMonths.map(m=>m.month_key),["2026-12"]);
@@ -81,15 +89,15 @@ const pay=(tag,amount)=>doc("treasury","sales/receipts",tag,{amount,customerId:2
 const snapshot=()=>["sales_funds","bank_transactions","stock_movements","journal_entries","journal_lines","sales_shipments"].map(t=>pick("SELECT count(*) n FROM "+t).n);
 const blocked=async()=>{const x=snapshot();await assert.rejects(send(),/uang muka/i);assert.deepEqual(snapshot(),x)};
 await blocked();
-const first=await pay("B1","51749");
+const first=await pay("B1","49949");
 let before=snapshot();
-await pay("B1","51749");
+await pay("B1","49949");
 assert.deepEqual(snapshot(),before);
 await blocked();
 const remainder=await pay("B2","1");
 const dated=await post("gudang","sales");
 assert.equal(dated.funds.length,0);
-assert.equal(dated.depositsByDay.find(x=>x.order_id===orderId && x.day===day)?.deposit_paid,"51750.00");
+assert.equal(dated.depositsByDay.find(x=>x.order_id===orderId && x.day===day)?.deposit_paid,"49950.00");
 assert.ok(dated.lots.concat(dated.scheduledLots).every(row=>/^\d{4}-\d{2}-\d{2}$/.test(row.release_day)));
 const shipment=await send();
 before=snapshot();
@@ -100,16 +108,16 @@ const invoice=()=>doc("finance","sales/invoices","INV",{lines:[{controlId:delive
 const inv=await invoice();
 before=snapshot();await invoice();assert.deepEqual(snapshot(),before);
 const amounts=pick("SELECT sum(net) net,sum(tax) tax,count(*) n FROM sales_invoice_lines WHERE invoice_id="+Number(inv.id));
-assert.deepEqual([amounts.net,amounts.tax,amounts.n],[150000,22500,1]);
+assert.deepEqual([amounts.net,amounts.tax,amounts.n],[150000,16500,1]);
 const allocate=(tag,fund,amount)=>doc("finance","sales/allocate",tag,{invoiceId:inv.id,fundId:fund.id,amount});
-await allocate("AL1",first,"51749");
+await allocate("AL1",first,"49949");
 await allocate("AL2",remainder,"1");
 const paidTotal=()=>pick("SELECT sum(amount) v FROM sales_allocations WHERE invoice_id="+Number(inv.id)+" AND reversed_by IS NULL").v;
-assert.equal(paidTotal(),51750);
-const rest=await doc("treasury","sales/receipts","B3",{amount:"120750",customerId:20,type:"credit",bankId,bankRef:"MUTASI-CROSS-3",evidence:"Bukti pelunasan"});
-await allocate("AL3",rest,"120750");
-before=snapshot();await allocate("AL3",rest,"120750");assert.deepEqual(snapshot(),before);
-assert.equal(paidTotal(),172500);
+assert.equal(paidTotal(),49950);
+const rest=await doc("treasury","sales/receipts","B3",{amount:"116550",customerId:20,type:"credit",bankId,bankRef:"MUTASI-CROSS-3",evidence:"Bukti pelunasan"});
+await allocate("AL3",rest,"116550");
+before=snapshot();await allocate("AL3",rest,"116550");assert.deepEqual(snapshot(),before);
+assert.equal(paidTotal(),166500);
 const ticket={ticket:"WEIGH-CROSS",source:"internal",gross:"3550",tare:"550",unripe:"20",otherDeduction:"15",time:"08:00",origin:"Kebun sendiri",vehicle:"Truk 03",driver:"Supir demo",bunches:100,decision:"accept"};
 const weigh=fields=>doc("qc","purchase/inspections","TICKET",{...ticket,...fields});
 await assert.rejects(weigh({unripe:"2990"}),/422/);
@@ -126,4 +134,4 @@ await revise(1,"Shift 2");
 await revise(2,"Shift 3");
 assert.equal(pick("SELECT shift_name s FROM production_batches WHERE id="+Number(created.id)).s,"Shift 3");
 assert.ok((await post("produksi","production")).batches.every(b=>/^Shift [123]$/.test(b.shift_name)));
-console.log("Tarif 0–100%, bawaan 11%, periode, uang muka, penyelesaian, replay, timbang dan tiga shift OK");
+console.log("Pajak tetap 11%, revisi dan tarif historis, periode, uang muka, penyelesaian, replay, timbang dan tiga shift OK");

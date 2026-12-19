@@ -30,7 +30,10 @@ export function contractFields(v:Values, base:Field[],d:Data,masters:Master[],dr
  case "version":return {...f,label:"Kontrak yang direvisi",initial:"",depends:v.customerId,options:versions,emptyHelp:v.customerId?"Belum ada kontrak pelanggan ini. Pilih Kontrak baru untuk membuat versi 1.":"Pilih pelanggan dahulu.",help:old?"Versi "+old.revision+" → versi "+version+". Periksa harga dan syarat sebelum menyimpan.":"Pilih nomor kontrak asal. Versi berikutnya dihitung otomatis."};
  case "itemId":return old?{...f,depends:key,derived:true,initial:String(old.item_id),display:product?.name}: {...f,depends:key,options:f.options?.map(([id,t])=>[id,masters.find(m=>String(m.id)===id)?.code+" · "+t])};
  case "price":return {...f,derived:true,initial:product?.sellPrice??"",display:product?.sellPrice?money(product.sellPrice):product?"Belum ada harga":"Pilih produk",help:old&&product?.sellPrice?"Sebelumnya "+money(String(old.price))+"/kg. "+(Number(old.price)===Number(product.sellPrice)?"Harga tetap.":"Harga baru dari Admin, sebelum pajak."):"Harga jual sebelum pajak dari Admin → Master data."};
- case "taxRate":return {...f,depends:key,initial:old?String(Number(old.tax_bps)/100):String(CONTRACT_TAX),min:0,max:100,step:"0.01",label:"Pajak kontrak (%)",help:old?"Tarif versi sebelumnya terisi otomatis. Perubahan hanya berlaku untuk versi baru.":"Tarif simulasi 0–100%. Sesuaikan dengan kesepakatan kontrak."};
+ case "taxRate":return {...f,derived:true,initial:String(CONTRACT_TAX),display:CONTRACT_TAX+"%",label:"Pajak kontrak",
+  help:old&&Number(old.tax_bps)!==CONTRACT_TAX*100
+   ?"Tarif versi sebelumnya "+(Number(old.tax_bps)/100).toLocaleString("id-ID")+"% tetap berlaku pada versi tersebut. Versi baru memakai "+CONTRACT_TAX+"%."
+   :"Dihitung otomatis dari harga per kg × jumlah pesanan."};
  case "grade":return {...f,depends:key+"-"+product?.id,options:grades.map(s=>[s,"Mutu "+s+(d.lots.some(l=>l.item===product?.code&&l.grade===s&&(!l.release_day||String(l.release_day)<=v.date))?" · stok QC tersedia":"")]),initial:String(old?.grade??"")};
  case "control":return {...f,depends:key,initial:String(old?.control_point??"delivery"),help:"Menentukan kapan barang berpindah ke pelanggan dan pendapatan dicatat."};
  case "right":return {...f,depends:key,initial:String(old?.billing_right??"unconditional"),help:"Pilih tagih di muka hanya jika kontrak mengizinkan invoice sebelum serah terima."};
@@ -48,7 +51,7 @@ export function contractPayload(v:Values,d:Data,masters:Master[]){
  const product=masters.find(m=>String(m.id)===v.itemId);
  return {reference:v.reference,date:v.date,agreement:old?.agreement??v.reference,
  previousContractId:old?.id,version:Number(old?.revision??0)+1,customerId:v.customerId,itemId:v.itemId,rateId:product?.sellRateId,
- price:v.price,taxRate:v.taxRate,grade:v.grade,control:v.control,right:v.right,termDays:v.termDays,
+ price:v.price,taxRate:String(CONTRACT_TAX),grade:v.grade,control:v.control,right:v.right,termDays:v.termDays,
  depositPercent:percentages.includes(v.depositMode)?v.depositMode:undefined,
  deposit:v.depositMode==="fixed"?v.deposit:"0",deliveryPlace:v.deliveryPlace?.trim()||undefined};
 }

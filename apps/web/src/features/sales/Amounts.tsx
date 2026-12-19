@@ -1,6 +1,6 @@
-import {fixed,units,parseUnits,percentage} from "../../app/fixed";
+import {fixed,units,percentage} from "../../app/fixed";
 import {money,decimal,type CellRow} from "../../app/workspace-api";
-import {requiredDeposit,salesValue} from "../../../../../shared/trade";
+import {CONTRACT_TAX,requiredDeposit,salesValue} from "../../../../../shared/trade";
 import {sourceFor,applicable,openWeight} from "./assistance";
 import {percentages} from "./Contract";
 type Values=Record<string,string>;
@@ -42,8 +42,7 @@ function preview(kind:string,v:Values,d:Data){
  const add=(k:CellRow|undefined,q:string)=>{
  if(k?.price&&units(q,3)>0n)lines.push(lineValues(k,units(q,3)));
  };
- const rate=parseUnits(v.taxRate);
- if(kind==="contracts"&&rate!==null&&rate>=0n&&rate<=10000n)add({price:v.price,tax_bps:Number(rate),deposit_percent:percentages.includes(v.depositMode)?v.depositMode:null,deposit:v.deposit||0},v.estimate);
+ if(kind==="contracts")add({price:v.price,tax_bps:CONTRACT_TAX*100,deposit_percent:percentages.includes(v.depositMode)?v.depositMode:null,deposit:v.deposit||0},v.estimate);
  if(kind==="quotes")add(d.contracts.find(k=>String(k.id)===v.contractId),v.qty);
  if(kind==="orders"||kind==="invoices"){
  for(let i=0;"source"+i in v;i++){
@@ -73,10 +72,6 @@ export function shortage(kind:string,v:Values,d:Data,masters:{id:number;code:str
  });
 }
 export function saleWarning(kind:string,v:Values,d:Data){
- if(kind==="contracts" && v.taxRate!==undefined){
-  const rate=parseUnits(v.taxRate);
-  if(rate===null||rate<0n||rate>10000n)return "Isi pajak kontrak antara 0 dan 100% dengan maksimal dua angka desimal.";
- }
  if(kind==="allocate"){
  const f=d.funds.find(x=>String(x.id)===v.fundId),i=d.invoices.find(x=>String(x.id)===v.invoiceId);
  if(f&&i&&units(v.amount)>applicable(d,f,i))return "Alokasi melebihi batas "+rp(applicable(d,f,i))+" sebesar "+rp(units(v.amount)-applicable(d,f,i))+". Finance perlu mencocokkan sisa dana dan piutang.";
