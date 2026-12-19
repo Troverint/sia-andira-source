@@ -115,4 +115,4 @@ npm test
 
 Build Pages mencetak direktori statis lokal. Untuk domain sendiri, atur `ANDIRA_PAGES_ORIGIN` dan `ANDIRA_API_ORIGIN` ke origin HTTPS tanpa path lalu `ANDIRA_PAGES_PATH` ke path seperti `/sia-andira/`. Gunakan pengaturan sama saat membangun Worker dan Pages. Perintah di atas tidak menerbitkan perubahan atau memigrasikan D1 online. Terapkan migrasi berurutan sampai `drizzle/0004_security_and_alignment.sql` pada database tujuan sebelum menjalankan Worker baru. Untuk SQLite lokal, migrasi dilakukan saat server mulai.
 
-Jika logo daun resmi sudah tersedia, letakkan PNG transparan sekitar 240 × 140 piksel sebagai `apps/web/src/assets/logo-andira-daun.png` dan ikon 48 × 48 sebagai `apps/web/src/assets/favicon-andira-daun.png`, lalu bangun ulang. Tanpa file daun, aplikasi tetap memakai logo vektor dan favicon yang sudah ada.
+Logo daun resmi tersimpan di `apps/web/src/assets/logo-andira-daun.png` (240 × 140) dan ikon tab di `apps/web/src/assets/favicon-andira-daun.png` (48 × 48). Setelah mengganti aset, jalankan kembali build agar alamat gambar ikut diperbarui.
